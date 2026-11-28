@@ -33,3 +33,5 @@ Consequences:
 - The suites move the clock forward and leave audit entries dated later than the default day, so the Register tests that took the newest entry of an action as their own now read the log only up to their own business date (`AuditEntries.untilToday`), as `AuditSeam1` already does.
 
 Amends ADR 0008 (how the one-session rule reads the store) and ADR 0038 (log reads are audited; the `AuditCaller` port).
+
+Amended by ADR 0062: the state table (item 1) and the permission matrix (item 3) also check that the VA Submission read's `allowed` agrees with what each command answers, for every state and every person.

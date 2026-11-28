@@ -20,3 +20,5 @@ Amended by ADR 0035: item 4's marker no longer reads participation only. `sodCon
 Amended by ADR 0037: the Quarter board is open to `VA_POC`, read for `Need.ENDORSE` (every System), and a VA POC's cards mark no segregation-of-duties conflict until the endorsing step is recorded.
 
 Amended by ADR 0049: the Withdrawn column stays empty, provisionally, since a Withdrawn VA Submission belongs to a retired System, which no dashboard lists.
+
+Amended by ADR 0062: item 4's marker is the first of the Allowed Actions. It stays, and the VA Submission read now carries the same rule as `allowed.review` and `allowed.endorse`, so the review and endorse screens offer their controls only to someone segregation of duties does not refuse.

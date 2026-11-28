@@ -178,6 +178,10 @@ The rule that no person acts at more than one step (submitting, reviewing or end
 A fresh multi-factor sign-in required immediately before a sensitive action; it does not extend the session.
 _Avoid_: re-authentication, MFA prompt
 
+**Allowed Actions**:
+What the signed-in person may do to a record now, as the server works it out by the same rule the command refuses by (ADR 0062). A screen offers a control only when its Allowed Action is true; the command still decides.
+_Avoid_: permissions (the role matrix), capabilities, "can edit"
+
 **Unlinked SMO**:
 An SMO/Tech Lead email in the System Register that no sign-in has matched yet.
 

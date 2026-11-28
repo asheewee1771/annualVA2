@@ -32,5 +32,6 @@ Single-context: one `CONTEXT.md` and `docs/adr/` at the root. See `docs/agents/d
 
 - Tests drive the HTTP API (Seam 1) with a real PostgreSQL and fake only the boundary adapters (identity provider, malware scanner, mail relay, file store, clock). No React unit tests; business rules are never tested in the browser.
 - Report content (CVE ids, rule names, hosts, free text) is returned as data and rendered only as text. It never appears in logs, audit entries or error bodies.
+- A screen offers an action only from the view's `allowed` (Allowed Actions, ADR 0062), never by working a business rule out again from raw status fields.
 - Business dates use `Asia/Singapore`; timestamps are stored in UTC; time is read only through the `Clock` bean.
 - Conventional Commits, one logical change per commit.
