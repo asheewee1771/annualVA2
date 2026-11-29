@@ -1,0 +1,387 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Code Review — 69-va-submission-allowed-actions</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans">
+    <div class="sticky top-0 z-10 bg-white border-b border-slate-200 shadow-sm px-6 py-3 flex items-center gap-3 flex-wrap">
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">Overall PASS (warnings only)</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">build WARN C0 H0 M0 L6</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">thermo-nuclear WARN C0 H0 M0 L6</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">code-review WARN C0 H0 M0 L19</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">semgrep PASS C0 H0 M0 L0</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">im8 WARN C0 H0 M0 L2</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">react WARN C0 H0 M0 L4</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">springboot WARN C0 H0 M0 L3</span>
+      <span class="font-mono text-sm text-slate-500 ml-auto">worktree-agent-a484394f5316a52c4</span>
+    </div>
+    <main class="max-w-5xl mx-auto px-6 py-10 space-y-6">
+
+      <div class="rounded-lg border border-slate-200 bg-white shadow-sm p-6 space-y-6">
+        <div>
+          <h1 class="text-2xl font-bold text-slate-900">Consolidated Code Review &amp; Compliance Report</h1>
+          <p class="text-sm text-slate-500 mt-1">Ticket 69, the VA Submission's Allowed Actions (ADR 0062): the server-computed <span class="font-mono text-xs">allowed</span> object (edit, submit, review, endorse) on the VA Submission view, worked out by the rules its commands refuse by, in the package-private <span class="font-mono text-xs">StepGates</span>; the prepare, rework, review, endorse and Declaration screens read it and share one <span class="font-mono text-xs">NotAllowedNow</span> notice; StateTableTest and PermissionMatrixTest pin the keys against the commands. Round three. Base: HEAD 2c4e0ff, changes uncommitted (26 files).</p>
+        </div>
+
+        <div class="rounded-md border border-sky-200 bg-sky-50 p-4 text-sm text-slate-700 space-y-2">
+          <p class="font-semibold text-slate-900">Which checks saw the final tree, and which did not</p>
+          <p>Final tree: whole-tree fingerprint <span class="font-mono text-xs">1803726c7495b0a82638e3da2f8e1ee20ccea0d0</span> (sha1 of git diff HEAD). The round-three pass changed only files under <span class="font-mono text-xs">frontend/</span>: the tree outside <span class="font-mono text-xs">frontend/</span> is byte-identical to round two (sha1 of <span class="font-mono text-xs">git diff HEAD -- . ':!frontend'</span> is <span class="font-mono text-xs">c6a7005c87449d6f613f34b20066d27c5fd8de56</span> in both). The aggregator recomputed both values when writing this report and confirmed that the three carried-over artifacts are byte-identical to their round-two files.</p>
+          <ul class="list-disc pl-5 space-y-1">
+            <li><span class="font-medium">Saw the final tree (rerun in round three): build, thermo-nuclear, code-review, react.</span> thermo-nuclear and code-review re-read the nine front-end files in full and carried their back-end and docs findings over unchanged, on the identical non-front-end fingerprint.</li>
+            <li><span class="font-medium">Did not see the final tree (carried over from round two, tree <span class="font-mono text-xs">2aac9a14d1cfb59d69258ae2022f9cb3a993962f</span>, approved fast mode): semgrep, im8, springboot.</span></li>
+            <li><span class="font-medium">springboot</span> reviews the back end only, which is unchanged, so its findings still describe the final back end.</li>
+            <li><span class="font-medium">im8</span>: its back-end findings and evidence (access control, segregation of duties, step-up, audit, the four-boolean record) still describe the final back end. Its front-end evidence predates the last changes; the line numbers it cites in the screens are round two's.</li>
+            <li><span class="font-medium">semgrep and im8 did not see the last front-end changes to seven files:</span> <span class="font-mono text-xs">frontend/src/screens/smo/DeclarationForm.tsx</span>, <span class="font-mono text-xs">ReworkScreen.tsx</span>, <span class="font-mono text-xs">SubmissionPrepareScreen.tsx</span>, <span class="font-mono text-xs">Editable.tsx</span>, <span class="font-mono text-xs">frontend/src/screens/shared/NotAllowedNow.tsx</span>, <span class="font-mono text-xs">frontend/src/screens/va-poc/EndorseScreen.tsx</span>, <span class="font-mono text-xs">frontend/src/screens/cyber-manager/ReviewScreen.tsx</span>. For those seven files the security-relevant evidence on the final tree is the round-three build (no raw HTML, type-check, dependency-cruiser) and the react and code-review reads (every new string a fixed literal or the server's problem rendered as text; no control offered from a raw status field).</li>
+            <li><span class="font-medium">build</span>: the 42-minute back-end <span class="font-mono text-xs">clean verify</span> log is the one round two used, reused because the non-front-end tree is the tree that run built and the build does not consume the front end. The front-end check, fallow audit and architecture-document check were run fresh on the final tree.</li>
+          </ul>
+        </div>
+
+        <div class="rounded-md border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700 space-y-2">
+          <p class="font-semibold text-slate-900">History</p>
+          <ul class="list-disc pl-5 space-y-1">
+            <li><span class="font-medium">Round one</span> (tree <span class="font-mono text-xs">e2b27127fbdd0c9b72351d263ca2a8cd47de13dd</span>, 19 files): PASS, no Critical or High; six Mediums (thermo-nuclear 4, code-review 1, springboot 1). It led to one correction pass.</li>
+            <li><span class="font-medium">Round two</span> (tree <span class="font-mono text-xs">2aac9a14d1cfb59d69258ae2022f9cb3a993962f</span>, 26 files, all seven checks rerun): PASS; all six round-one Mediums reported closed (one predicate <span class="font-mono text-xs">StepGates.Gate.refusal</span>; one shared notice; a total <span class="font-mono text-xs">READ_ONLY_REASONS</span>; <span class="font-mono text-xs">Submissions.java</span> down from 993 to 823 lines; both walks fail on a 5xx). The correction pass introduced two new Mediums on the screens: code-review P6 (a refused submit could lose the server's problem) and react 1 (the false-key notice showed in every state). It led to a front-end-only pass.</li>
+            <li><span class="font-medium">Round three</span> (this report): PASS; both round-two Mediums reported closed, by the check that raised each and by the others that rated the same fact Low. code-review P6: the problem is now held outside what the key hides (<span class="font-mono text-xs">SubmissionPrepareScreen.tsx</span> lines 165 and 179, <span class="font-mono text-xs">ReworkScreen.tsx</span> lines 244 and 277); also closed as thermo-nuclear A and react 3. react 1: the notice shows only in the state its controls act in (<span class="font-mono text-xs">EndorseScreen.tsx</span> lines 221 and 266-267, <span class="font-mono text-xs">ReviewScreen.tsx</span> lines 83-87); also closed as code-review P7. No Medium is open.</li>
+          </ul>
+          <p>Artifacts: <span class="font-mono text-xs">D:\tmp\t69\cr1\</span>, <span class="font-mono text-xs">D:\tmp\t69\cr2\</span>, <span class="font-mono text-xs">D:\tmp\t69\cr3\</span>.</p>
+        </div>
+
+        <div>
+          <h2 class="text-xl font-bold text-slate-900">Executive Summary</h2>
+          <p class="text-xs text-slate-500 mt-1">Overall compliance evaluation status across all active checks.</p>
+        </div>
+        <p class="text-sm text-slate-700">Overall <span class="font-semibold">PASS</span>. No check reports a Critical, High or Medium finding, and every reviewer reported PASS. Forty Low findings remain across six checks, so those checks map to WARN. Several overlap: the kept problem wired twice (thermo-nuclear G, code-review S18), the three-way "why no controls" decision in three shapes (thermo-nuclear H, code-review S19), the edit rule's two halves (thermo-nuclear C, code-review S13 and P1), the duplicate refusal helper (thermo-nuclear C, code-review S12), <span class="font-mono text-xs">atStep</span> and <span class="font-mono text-xs">stepped</span> without a mandatory transaction (thermo-nuclear C, springboot D2), the shared test fixture (thermo-nuclear D, code-review S7), the emergent coverage of the permission walk (thermo-nuclear E, springboot T2), and where the focus goes after a refusal (code-review P11, react 1).</p>
+
+        <table class="w-full text-sm text-left border border-slate-100">
+          <tr class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50">
+            <th class="px-4 py-2">Check</th><th class="px-4 py-2">Status</th><th class="px-4 py-2">Counts</th><th class="px-4 py-2">Round</th><th class="px-4 py-2">Summary</th>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 font-medium">build</td><td class="px-4 py-2">WARN</td><td class="px-4 py-2">C0 H0 M0 L6</td><td class="px-4 py-2">3 (final tree)</td>
+            <td class="px-4 py-2">Back-end verify (log reused): BUILD SUCCESS, 1,445 tests, 0 failures, 0 errors, 1 skipped; all six architecture test classes green; JaCoCo line 97.97 %, branch 91.81 %. Front-end <span class="font-mono text-xs">npm run check</span> exit 0 on the final tree; fallow audit 0 issues in 37 changed files; architecture document current. Six Low notes, two of them new and about the fast-mode reuse itself. Reviewer reported PASS; Low-only maps to WARN.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 font-medium">thermo-nuclear</td><td class="px-4 py-2">WARN</td><td class="px-4 py-2">C0 H0 M0 L6</td><td class="px-4 py-2">3 (final tree)</td>
+            <td class="px-4 py-2">Round-two A closed. Six Low: G (new, the refusal is a protocol each caller implements), H (one decision in three shapes, includes round-two B), and C, D, E, F carried over (back end, tests, comment wraps). Reviewer reported PASS.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 font-medium">code-review</td><td class="px-4 py-2">WARN</td><td class="px-4 py-2">C0 H0 M0 L19</td><td class="px-4 py-2">3 (final tree)</td>
+            <td class="px-4 py-2">P6 (Medium), P7, P8, S14 and S15 closed. Standards: six new Low judgement calls (S16 to S21) and S7, S8, S9, S10, S12, S13 still open. Spec: three new Low (P10 to P12) and P1 (partly), P2 (i), P3, P9 still open. S5's remainder is by design, S11's remainder is S16, and P5 is informational and narrowed; these are not counted. Reviewer reported PASS.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 font-medium">semgrep</td><td class="px-4 py-2">PASS</td><td class="px-4 py-2">C0 H0 M0 L0</td><td class="px-4 py-2">2 (carried over)</td>
+            <td class="px-4 py-2">Scanned the round-two tree: no finding on any line this ticket added or changed. Did not see the last changes to seven front-end files. Not counted: one pre-existing Low false positive on an unchanged line of a touched test file, and 62 pre-existing results in files outside the change.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 font-medium">im8</td><td class="px-4 py-2">WARN</td><td class="px-4 py-2">C0 H0 M0 L2</td><td class="px-4 py-2">2 (carried over)</td>
+            <td class="px-4 py-2">Reviewed the round-two tree. as-7, ac-1, ac-2, as-13, lm-4, lm-19, as-3, dp-8, pm-6 PASS; as-1 WARN (Low L1). One pre-existing Low (P1). Six manual-review items. Its back-end findings still describe the final back end; its front-end evidence predates the last changes to seven files.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 font-medium">react</td><td class="px-4 py-2">WARN</td><td class="px-4 py-2">C0 H0 M0 L4</td><td class="px-4 py-2">3 (final tree)</td>
+            <td class="px-4 py-2">All four round-two findings closed, the Medium included. Three new Low (focus on the rework screen after a refusal, the refusal's reasons loose on the page, the same unreachable problem shown up to three times); round-one 5 still open on purpose. Prettier and <span class="font-mono text-xs">tsc --noEmit</span> pass on the nine files. Reviewer reported PASS.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 font-medium">springboot</td><td class="px-4 py-2">WARN</td><td class="px-4 py-2">C0 H0 M0 L3</td><td class="px-4 py-2">2 (carried over)</td>
+            <td class="px-4 py-2">Reviewed the round-two back end, which is byte-identical to the final one. Core, web, security, logging and batch: no finding. Three Low: D1 (the closed-Cycle query), D2 (no mandatory transaction on <span class="font-mono text-xs">atStep</span> and <span class="font-mono text-xs">stepped</span>), T2 (the matrix walk's true side). Reviewer reported PASS.</td>
+          </tr>
+        </table>
+
+        <div class="space-y-3 pt-3 border-t border-slate-100">
+          <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide">High-Priority Issues</h3>
+          <p class="text-sm text-slate-600">None. No check reports a Critical, High or Medium finding.</p>
+          <p class="text-sm text-slate-600">Resolved since round two (for context):</p>
+          <ul class="list-disc pl-5 text-sm text-slate-600 space-y-1">
+            <li>Medium, code-review P6: closed. The refused submit's problem is held in <span class="font-mono text-xs">DeclarationSection</span> on the prepare screen (<span class="font-mono text-xs">frontend/src/screens/smo/SubmissionPrepareScreen.tsx</span> lines 165, 179) and in screen state on the rework screen (<span class="font-mono text-xs">frontend/src/screens/smo/ReworkScreen.tsx</span> lines 244, 277), so it stays when the reload turns <span class="font-mono text-xs">allowed.edit</span> false. Low remainders: code-review P10 and P11.</li>
+            <li>Medium, react 1: closed. <span class="font-mono text-xs">VaPocMoves</span> returns nothing outside Awaiting Endorsement (<span class="font-mono text-xs">frontend/src/screens/va-poc/EndorseScreen.tsx</span> line 221) and <span class="font-mono text-xs">WhyNoReviewControls</span> shows the notice only In Review and the plain sentence otherwise (<span class="font-mono text-xs">frontend/src/screens/cyber-manager/ReviewScreen.tsx</span> lines 83-86). In both screens the key alone decides whether the controls render.</li>
+          </ul>
+          <p class="text-sm text-slate-600">Notes for the closeout: <span class="font-mono text-xs">frontend/src/screens/shared/NotAllowedNow.tsx</span> and <span class="font-mono text-xs">backend/src/main/java/sg/annualva/submission/StepGates.java</span> are still only marked intent-to-add and must be staged with the rest. im8's manual-review item 2 (record the owner's acceptance of ADR 0062's correction in <span class="font-mono text-xs">docs/agents/reviewer-decisions.md</span>) is still open.</p>
+        </div>
+      </div>
+
+      <details open class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">build (round 3, final tree)</span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN</span>
+        </summary>
+        <div class="px-5 pb-4 text-sm text-slate-600 space-y-2">
+          <p>Back end: <span class="font-mono text-xs">./mvnw -B -ntp clean verify</span>, log reused (the same file round two used): 362 main and 243 test sources compiled; 1,445 tests, 0 failures, 0 errors, 1 skipped; BUILD SUCCESS in 42:14 min; ArchitectureTest 19, DevLocalArchTest 6, DocumentationCompletenessTest 5, LiveReportFileReadsTest 2, MigrationSequenceTest 1, ModuleConventionsArchTest 13, all green; JaCoCo line 97.97 %, branch 91.81 %, "All coverage checks have been met". <span class="font-mono text-xs">StepGates.java</span> is fully covered.</p>
+          <p>Why the reuse holds: the non-front-end fingerprint is the value of the tree the run built; no file outside <span class="font-mono text-xs">frontend/</span> was touched after the run started (newest 13:56:49, run start about 14:05:57); only seven front-end files changed since (15:04:12 to 15:05:53); the back-end build has no reference to the front end; the one back-end test that reads a front-end file reads <span class="font-mono text-xs">frontend/src/api/audit.ts</span>, which is identical to HEAD (see Low 1); the log is complete and ends with BUILD SUCCESS and exit 0.</p>
+          <p>Front end, run fresh on the final tree: <span class="font-mono text-xs">npm run check</span> exit 0 (Prettier, <span class="font-mono text-xs">tsc -b</span>, vite build of 128 modules, no raw HTML, dependency-cruiser 122 modules with no violations, fallow dead-code and health with 0 above threshold). <span class="font-mono text-xs">fallow audit</span>: no issues in 37 changed files. Architecture document check exit 0. Vitest: not applicable.</p>
+        </div>
+        <table class="w-full text-sm border-t border-slate-100">
+          <tr><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Severity</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">File</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Line</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Description</th></tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/test/java/sg/annualva/ingestion/AuditCompletenessTest.java</td><td class="px-4 py-2">212</td>
+            <td class="px-4 py-2">Low 1 (new): a back-end test reads a front-end file (<span class="font-mono text-xs">../frontend/src/api/audit.ts</span>), so "front-end-only" changes are not always outside the back-end suite. That file is unchanged, so this round is not affected; a future front-end-only pass that edits it needs at least this test rerun.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">D:\tmp\t69\verify.fingerprint (work file, outside the worktree)</td><td class="px-4 py-2">1</td>
+            <td class="px-4 py-2">Low 2 (new): the saved fingerprint file is one round behind (still round two's whole-tree value) and does not record the non-front-end value under which the log is reused. A later check that compares only line 1 with the whole tree would rerun the suite needlessly.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/Submissions.java; SegregationOfDuties.java; Exemptions.java</td><td class="px-4 py-2">685-686; 59-60, 94-95; 272-273</td>
+            <td class="px-4 py-2">Low 3 (unchanged): uncovered guard lines in the changed classes that this change did not introduce. No effect on the bundle gate.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/test/java/sg/annualva/devlocal/DevDataSampleTest.java</td><td class="px-4 py-2">36</td>
+            <td class="px-4 py-2">Low 4 (unchanged): one test is skipped, an opt-in regeneration step behind <span class="font-mono text-xs">assumeTrue</span>. Not part of this change.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/adapters/oidc/MccHttp.java</td><td class="px-4 py-2">53</td>
+            <td class="px-4 py-2">Low 5 (unchanged): one compiler deprecation warning (<span class="font-mono text-xs">messageConverters</span>); S3FileStore.java also uses a deprecated API. Neither file is part of this change.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend (fallow output)</td><td class="px-4 py-2">-</td>
+            <td class="px-4 py-2">Low 6 (unchanged): fallow advisories only: 1 styling candidate, 1 churn hotspot, duplication 3.6 %. Fallow reported 0 issues and exited 0.</td>
+          </tr>
+        </table>
+      </details>
+
+      <details open class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">thermo-nuclear (round 3, final tree)</span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN</span>
+        </summary>
+        <div class="px-5 pb-4 text-sm text-slate-600 space-y-2">
+          <p>Read-only. The seven changed front-end files were re-read in full; the back end and docs were not re-reviewed (byte-identical to round two), so C, D and E are carried over as written. Round-two A is closed: the problem outlives the form on both screens, one <span class="font-mono text-xs">reload</span> prop replaces the two callbacks, and the blockers under a false key are introduced by "What is also left to do:". B is open, now part of H. F is partly closed.</p>
+          <p>What holds up: the controls on every screen are offered from the key alone; the remaining state reads choose words or a screen and each says so (within ADR 0062 item 8); <span class="font-mono text-xs">NotAllowedNow</span> takes a closed union of phrases; <span class="font-mono text-xs">READ_ONLY_REASONS</span> is still total; the one-predicate gate and the <span class="font-mono text-xs">StepGates</span> extraction stand as reviewed in round two.</p>
+        </div>
+        <table class="w-full text-sm border-t border-slate-100">
+          <tr><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Severity</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">File</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Line</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Description</th></tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/DeclarationForm.tsx; SubmissionPrepareScreen.tsx; ReworkScreen.tsx</td><td class="px-4 py-2">99-107, 114-141, 149-165; 152-182; 244, 268-277</td>
+            <td class="px-4 py-2">G (new): keeping the problem outside the form is a three-step protocol each caller must get right (hold a state that outlives the form, pass <span class="font-mono text-xs">onProblem</span>, render the exported <span class="font-mono text-xs">SubmitProblem</span> outside what the key hides), implemented in two shapes; <span class="font-mono text-xs">useSubmit</span> takes five positional arguments. Suggested: move the wrapper into <span class="font-mono text-xs">DeclarationForm.tsx</span> and export only it; one options object for <span class="font-mono text-xs">useSubmit</span>. Overlaps code-review S18.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/cyber-manager/ReviewScreen.tsx; frontend/src/screens/va-poc/EndorseScreen.tsx; frontend/src/screens/smo/ReworkScreen.tsx</td><td class="px-4 py-2">83-87; 205-229, 266-267; 214-229</td>
+            <td class="px-4 py-2">H (includes round-two B): "the notice only where the controls would be" is one three-way decision written three times in three shapes (a sibling component, a wording-only <span class="font-mono text-xs">awaiting</span> flag threaded through the panels' component, two state comparisons three lines apart), each with its own paragraph on ADR 0062 item 8. Suggested: one <span class="font-mono text-xs">WhyNoControls</span> beside the notice in <span class="font-mono text-xs">NotAllowedNow.tsx</span>. Overlaps code-review S19.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/StepGates.java; Submissions.java; Exemptions.java</td><td class="px-4 py-2">150-174, 191-193, 232-235; 446, 487-489, 730-749; 147, 314-317</td>
+            <td class="px-4 py-2">C (carried over): what the extraction left half-moved. The edit rule sits in two classes ("the caller is the System's SMO/Tech Lead" spelled three ways); <span class="font-mono text-xs">Exemptions.refused</span> duplicates <span class="font-mono text-xs">StepGates.refusedWith</span>; <span class="font-mono text-xs">stepped</span> is package-private with nothing asking for a transaction. Suggested: <span class="font-mono text-xs">StepGates.ownsAsSmo</span>, delete the duplicate, <span class="font-mono text-xs">Propagation.MANDATORY</span> on <span class="font-mono text-xs">atStep</span> and <span class="font-mono text-xs">stepped</span>.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/test/java/sg/annualva/ingestion/PermissionMatrixTest.java; StateTableTest.java</td><td class="px-4 py-2">326-341, 354-370; 95, 242-246, 328-331, 423</td>
+            <td class="px-4 py-2">D (carried over): PermissionMatrixTest still uses StateTableTest's <span class="font-mono text-xs">At</span>, <span class="font-mono text-xs">Command</span>, <span class="font-mono text-xs">send</span> and <span class="font-mono text-xs">refusedForAReasonTheServerKnew</span>; "which key covers a command" has two answers; <span class="font-mono text-xs">MOVES</span> is built by a cast.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/test/java/sg/annualva/ingestion/PermissionMatrixTest.java</td><td class="px-4 py-2">313-347</td>
+            <td class="px-4 py-2">E (carried over): what the permission walk covers is emergent; the Cyber Manager's real commands can move the VA Submission mid-walk. The invariant asserted is sound; the coverage is not written down.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/Submissions.java; backend/src/test/java/sg/annualva/ingestion/CycleCloseTest.java; frontend/src/screens/cyber-manager/ReviewScreen.tsx</td><td class="px-4 py-2">305-307; 209-211; 108-111</td>
+            <td class="px-4 py-2">F: comment wraps. Two still ragged in the unchanged back end; one ragged again after this pass in ReviewScreen.tsx. Closed since round two: Editable.tsx and the <span class="font-mono text-xs">{@code}</span> tag.</td>
+          </tr>
+        </table>
+      </details>
+
+      <details open class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">code-review (round 3, final tree)</span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN</span>
+        </summary>
+        <div class="px-5 pb-4 text-sm text-slate-600 space-y-2">
+          <p>Two-axis read-only review of the front end (nine files read in full); the back-end and docs findings are carried over on the identical non-front-end fingerprint. No Critical, High or Medium finding on either axis.</p>
+          <p>Closed this round: P6 (Medium; the problem is held outside what the key hides on both screens, and survives a failed reload), P7 (the key alone offers the controls; the state only chooses the wording), P8 (the blockers show again under a false <span class="font-mono text-xs">submit</span>, as "What is also left to do:"), S14 (one <span class="font-mono text-xs">reload</span> prop), S15 (the screen comments point to the key). Closed in round two: S1 (Medium), S2, S3, S4, S6, P2 (ii), P4.</p>
+          <p>Not counted: S5 (partly closed; the prepare screen's own sentences in <span class="font-mono text-xs">READ_ONLY_REASONS</span> are by design), S11 (partly closed; its remainder is S16), P5 (informational; narrowed, the notice now shows only in the state its controls act in).</p>
+          <p>Checked, nothing found: no control is offered from a raw status field; ADR 0062's amendment of ADR 0032 item 7 is met; no avoided glossary synonym; report content rendered as text only; no React tests added. Notes carried over: ADR 0062 item 6 has two phrases that do not match the code ("before its lock", "both returns").</p>
+        </div>
+        <table class="w-full text-sm border-t border-slate-100">
+          <tr><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Severity</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">File</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Line</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Description</th></tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/test/java/sg/annualva/ingestion/PermissionMatrixTest.java</td><td class="px-4 py-2">326-341, 354-356, 365-369</td>
+            <td class="px-4 py-2">S7 (Standards, round one, open on purpose): PermissionMatrixTest reaches into StateTableTest and <span class="font-mono text-xs">covering()</span> switches on Command again.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/StepGates.java</td><td class="px-4 py-2">215</td>
+            <td class="px-4 py-2">S8 (Standards, round two, back end not touched): the Javadoc says an Exemption request passes no gate; it does.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/StepGates.java</td><td class="px-4 py-2">91, 198-199</td>
+            <td class="px-4 py-2">S9 (Standards, round two, back end not touched): the Javadoc states the wrong order of the Cycle read; <span class="font-mono text-xs">Gate.refusal</span> reads it before the state.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/StepGates.java</td><td class="px-4 py-2">48, 56, 90, 170</td>
+            <td class="px-4 py-2">S10 (Standards, round two, judgement): <span class="font-mono text-xs">Refused</span>, <span class="font-mono text-xs">CYCLE_CLOSED</span>, <span class="font-mono text-xs">Gate.refusal</span> and <span class="font-mono text-xs">stepped</span> are wider than their callers need.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/Exemptions.java; StepGates.java</td><td class="px-4 py-2">147, 314-317; 232-235</td>
+            <td class="px-4 py-2">S12 (Standards, round two, judgement): <span class="font-mono text-xs">Exemptions.refused</span> and <span class="font-mono text-xs">StepGates.refusedWith</span> are two copies of "audit, then 409".</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/StepGates.java; Submissions.java</td><td class="px-4 py-2">191-193; 729-746</td>
+            <td class="px-4 py-2">S13 (Standards, round two, judgement): <span class="font-mono text-xs">mayEdit</span> and <span class="font-mono text-xs">lockForEdit</span> sit in different classes.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/ReworkScreen.tsx; frontend/src/screens/shared/NotAllowedNow.tsx</td><td class="px-4 py-2">220; 5</td>
+            <td class="px-4 py-2">S16 (Standards, new): two comments claim more than the code does: "shown as every screen shows a false key" (the prepare screen shows it another way), and "where its controls would be" (on the review and rework screens the notice sits under the summary).</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/cyber-manager/ReviewScreen.tsx</td><td class="px-4 py-2">93</td>
+            <td class="px-4 py-2">S17 (Standards, new, judgement): possible Mysterious Name: <span class="font-mono text-xs">SubmissionHeading</span> renders no heading (the <span class="font-mono text-xs">&lt;h2&gt;</span> is at line 137).</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/SubmissionPrepareScreen.tsx; ReworkScreen.tsx</td><td class="px-4 py-2">165-179; 244, 268-277</td>
+            <td class="px-4 py-2">S18 (Standards, new, judgement): possible Duplicated Code: the kept problem is wired twice. One wrapper beside the form would serve both screens. Overlaps thermo-nuclear G.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/cyber-manager/ReviewScreen.tsx; smo/ReworkScreen.tsx; va-poc/EndorseScreen.tsx</td><td class="px-4 py-2">84-86; 223; 221, 266-267</td>
+            <td class="px-4 py-2">S19 (Standards, new, judgement): possible Repeated Switches: "key false, then the acting state gives the notice, else something else" at three sites. Acceptable as it stands; noted in case a fourth appears. Overlaps thermo-nuclear H.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/DeclarationForm.tsx; SubmissionPrepareScreen.tsx</td><td class="px-4 py-2">160; 163</td>
+            <td class="px-4 py-2">S20 (Standards, new, judgement): the prop <span class="font-mono text-xs">reload</span> is the one callback prop in <span class="font-mono text-xs">screens</span> not named <span class="font-mono text-xs">on…</span>. No documented rule covers it and the name is honest.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/DeclarationForm.tsx; frontend/src/screens/va-poc/EndorseScreen.tsx</td><td class="px-4 py-2">134-137; 58-59, 68-69</td>
+            <td class="px-4 py-2">S21 (Standards, new, judgement): <span class="font-mono text-xs">useSubmit</span> and <span class="font-mono text-xs">useMove</span> end a successful command differently: the first enables Submit again while the VA Submission is read again; the second stays disabled until the new state is read. The effect is P10.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/StepGates.java</td><td class="px-4 py-2">191-193</td>
+            <td class="px-4 py-2">P1 (Spec, round one, partly closed): the gate is one predicate; for <span class="font-mono text-xs">edit</span>, <span class="font-mono text-xs">mayEdit</span> is still called only by the view. The parts are shared.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/test/java/sg/annualva/ingestion/PermissionMatrixTest.java</td><td class="px-4 py-2">-</td>
+            <td class="px-4 py-2">P2 (i) (Spec, round one, open on purpose): no test reads <span class="font-mono text-xs">allowed.endorse</span> true with a stale sign-in. Right by construction: <span class="font-mono text-xs">StepGates</span> has no StepUp.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">docs/adr/0062-a-view-states-what-its-caller-may-do-by-the-rule-its-command-refuses-by.md</td><td class="px-4 py-2">18</td>
+            <td class="px-4 py-2">P3 (Spec, round one, open in the ADR on purpose): item 6 still says "both returns" under <span class="font-mono text-xs">review</span>. The screens no longer do.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/test/java/sg/annualva/ingestion/ReviewSegregationTest.java; backend/src/main/java/sg/annualva/submission/Submissions.java</td><td class="px-4 py-2">110-112; 532</td>
+            <td class="px-4 py-2">P9 (Spec, round two, back-end tests unchanged): no edit is sent by an SMO/Tech Lead with a segregation-of-duties conflict; no test reads the keys of a person who is both a VA POC and the System's Cyber Manager.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/DeclarationForm.tsx; SubmissionPrepareScreen.tsx; ReworkScreen.tsx</td><td class="px-4 py-2">134-137, 193; 165; 244</td>
+            <td class="px-4 py-2">P10 (Spec, c, new): a second press just after a successful submit now leaves a refusal on a VA Submission that was submitted: <span class="font-mono text-xs">finally</span> sets <span class="font-mono text-xs">busy</span> false before the re-read lands, and the second press's 409 is now kept in the screen. Rare (two presses within one round trip). Suggested: stay busy after a success until the new state is read, as <span class="font-mono text-xs">useMove</span> does.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/SubmissionPrepareScreen.tsx</td><td class="px-4 py-2">114-117, 179</td>
+            <td class="px-4 py-2">P11 (Spec, c, new): on the prepare screen the focus moves away from the kept problem: when the reload turns <span class="font-mono text-xs">edit</span> false, <span class="font-mono text-xs">ReadOnlyNotice</span> near the top takes the focus while the problem renders at the bottom. It is still on the page and was announced as an alert.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/cyber-manager/FinishReview.tsx; ReviewForm.tsx; ReviewScreen.tsx</td><td class="px-4 py-2">54, 67; 35, 49; 32, 157</td>
+            <td class="px-4 py-2">P12 (Spec, a, new, not introduced by this ticket): the review screen still loses the server's problem in the same stale case: FinishReview and ReviewForm keep <span class="font-mono text-xs">problem</span> in their own state and are unmounted when the re-read turns <span class="font-mono text-xs">allowed.review</span> false. HEAD behaved the same way and these lines are not in the diff. Fix here or leave to a follow-up; worth a line in the closeout comment.</td>
+          </tr>
+        </table>
+      </details>
+
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">semgrep (round 2, carried over)</span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">PASS</span>
+        </summary>
+        <div class="px-5 pb-4 text-sm text-slate-600 space-y-2">
+          <p><span class="font-medium">Did not see the final tree.</span> This scan ran on the round-two tree (<span class="font-mono text-xs">2aac9a14…</span>). The back end, tests and docs it scanned are byte-identical to the final ones; seven front-end files changed afterwards and were not rescanned (listed at the top of this report). On their round-two versions the scan found nothing.</p>
+          <p>Semgrep 1.179.0 from the local Docker image, rule sets p/security-audit and p/default, metrics off, no sign-in; files copied into the container. Targeted scan of the 22 changed code files (13 Java, 9 TypeScript), test files named explicitly: 328 rules, 0 errors, no finding on any line this ticket added or changed. No <span class="font-mono text-xs">nosemgrep</span> annotation in the ticket's changes. No rule fired at ERROR.</p>
+          <p>Not counted (the same convention as earlier reports):</p>
+          <ul class="list-disc pl-5 space-y-1">
+            <li>One Low in a touched file on an unchanged line: <span class="font-mono text-xs">backend/src/test/java/sg/annualva/arch/ArchitectureTest.java</span> line 140, <span class="font-mono text-xs">unsafe-reflection</span> on <span class="font-mono text-xs">Class.forName(write[0])</span>. Byte-identical at HEAD; the argument comes from a literal table in the same test method, so it is a false positive in test code.</li>
+            <li>Seven pre-existing Medium in browser-test tooling and a mock identity provider helper, the same as round one and ticket 68: <span class="font-mono text-xs">e2e/scripts/lib/http.mjs</span> line 17, <span class="font-mono text-xs">scripts/mock-mockpass-assertions.js</span> line 11, <span class="font-mono text-xs">e2e/fixtures/journeys.ts</span> lines 89 and 110, <span class="font-mono text-xs">e2e/fixtures/test.ts</span> line 60, <span class="font-mono text-xs">e2e/scripts/lib/xlsx.mjs</span> lines 159 and 163.</li>
+            <li>Fifty-five Low <span class="font-mono text-xs">missing-integrity</span> results on the code-reviewer HTML reports under <span class="font-mono text-xs">artifacts/code-reviewer/</span> (the Tailwind CDN tag): the 54 committed ones and this ticket's own report, which is not code.</li>
+          </ul>
+          <p>Limitations: two parse errors outside the code scope (<span class="font-mono text-xs">docs/tech-architecture.html</span>, generated; <span class="font-mono text-xs">backend/mvnw</span>, partial); Community rules only.</p>
+        </div>
+        <table class="w-full text-sm border-t border-slate-100">
+          <tr><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Severity</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">File</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Line</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Description</th></tr>
+          <tr><td colspan="4" class="px-4 py-3 text-slate-400 text-center">No findings</td></tr>
+        </table>
+      </details>
+
+      <details open class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">im8 (round 2, carried over)</span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN</span>
+        </summary>
+        <div class="px-5 pb-4 text-sm text-slate-600 space-y-2">
+          <p><span class="font-medium">Did not see the final tree.</span> This review read the round-two tree (<span class="font-mono text-xs">2aac9a14…</span>). Its back-end evidence still describes the final back end (byte-identical). Its front-end evidence (as-1, as-3, dp-8, the notice wording under as-13) predates the last changes to seven front-end files, and the front-end line numbers below are round two's. On the final tree, the react and code-review checks confirm that every new string is a fixed literal or the server's problem rendered as text and that no control is offered from a raw status field.</p>
+          <p>The three round-two questions: no refusal lost its audit entry in the move to <span class="font-mono text-xs">StepGates</span>; ownership is still checked before anything is revealed (<span class="font-mono text-xs">StepGates.atStep</span> lines 151-152 before the lock; <span class="font-mono text-xs">Submissions.view</span> line 753 before <span class="font-mono text-xs">gates.allowed</span> at 757); the keys still expose only four booleans.</p>
+          <p>as-7, ac-1, ac-2, as-13, lm-4, lm-19, as-3, dp-8 and pm-6 PASS; as-1 WARN for L1. Other controls N/A.</p>
+          <p>Manual-review items (not findings):</p>
+          <ul class="list-disc pl-5 space-y-1">
+            <li>1. The suites that pin the keys must pass in the build gate. The build check in this report shows they do (1,445 tests, 0 failures, on the unchanged back end).</li>
+            <li>2. Confirm the owner accepts ADR 0062's correction of 2026-11-29 (<span class="font-mono text-xs">submit</span>, <span class="font-mono text-xs">review</span> and <span class="font-mono text-xs">endorse</span> carry the closed-Cycle check; <span class="font-mono text-xs">edit</span> does not, P1) and record it in <span class="font-mono text-xs">docs/agents/reviewer-decisions.md</span>, which this change does not touch. If not accepted, the fix belongs in <span class="font-mono text-xs">lockForEdit</span> and <span class="font-mono text-xs">mayEdit</span> together.</li>
+            <li>3. as-7 / ac-1: no person in PermissionMatrixTest holds two roles on one System; that case is covered by EndorseSegregationTest and by reading <span class="font-mono text-xs">returnsAtEndorsingStep</span>.</li>
+            <li>4. ac-2: in SIT, confirm Endorse and the VA POC's Return for rework still lead through the step-up page when <span class="font-mono text-xs">allowed.endorse</span> is true and the sign-in is stale.</li>
+            <li>5. Records inside the VA Submission get their own keys in tickets 70 to 74; a tracked deferral, and the server refuses in every such case today.</li>
+            <li>6. Informational: <span class="font-mono text-xs">stepped</span>, <span class="font-mono text-xs">requireOpenCycle</span> and <span class="font-mono text-xs">refusedWith</span> are package-private on <span class="font-mono text-xs">StepGates</span>. No control is weaker, but nothing pins who may call <span class="font-mono text-xs">stepped</span> without a gate; one more ArchitectureTest line would do it.</li>
+          </ul>
+        </div>
+        <table class="w-full text-sm border-t border-slate-100">
+          <tr><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Severity</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">File</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Line</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Description</th></tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/api/submissions.ts (read at ReviewScreen.tsx, SubmissionPrepareScreen.tsx, ReworkScreen.tsx, DeclarationForm.tsx, EndorseScreen.tsx)</td><td class="px-4 py-2">83, 119 (screen lines as in round two)</td>
+            <td class="px-4 py-2">L1 (as-1, carried): the screens read <span class="font-mono text-xs">allowed</span> with no runtime check of the response shape (the project's existing typed-fetch pattern; <span class="font-mono text-xs">submissions.ts</span> is unchanged since round two). A body without it throws in render and the ErrorBoundary catches it; it fails closed and the server decides every command regardless. No action needed for this ticket.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/Submissions.java; StepGates.java</td><td class="px-4 py-2">486-491, 729-735; 191-193</td>
+            <td class="px-4 py-2">P1 (ac-1 / as-7, pre-existing, carried): a Draft still takes changes after its VA Cycle's close date until the lifecycle job runs; <span class="font-mono text-xs">lockForEdit</span> and <span class="font-mono text-xs">precheckEdit</span> do not ask the Cycle. Behaviour unchanged from HEAD; <span class="font-mono text-xs">mayEdit</span> mirrors it and CycleCloseTest pins it. The key agrees with the command; this ticket weakens nothing. Listed because the settling sentence is only in ADR 0062, not yet a reviewer decision.</td>
+          </tr>
+        </table>
+      </details>
+
+      <details open class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">react (round 3, final tree)</span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN</span>
+        </summary>
+        <div class="px-5 pb-4 text-sm text-slate-600 space-y-2">
+          <p>Scope: the nine changed front-end files. Prettier and <span class="font-mono text-xs">tsc --noEmit</span> pass on them. The screens were not opened in a browser; the focus and layout points come from reading the code and <span class="font-mono text-xs">styles.css</span>.</p>
+          <p>Round-two status: 1 (Medium, the notice in every state) closed; 2 (a failed re-read hid the review summary) closed; 3 (the dropped problem) closed; 4 (tidy-ups) closed, with <span class="font-mono text-xs">NotAllowedNow</span> now taking a union of the five phrases.</p>
+          <p>The moved problem display, verified: <span class="font-mono text-xs">SubmitProblem</span> renders <span class="font-mono text-xs">ErrorPanel</span> (<span class="font-mono text-xs">role="alert"</span>), inserted fresh for each refusal and announced once; it keeps its own slot whether the form is rendered or not, so it is not announced again when the form goes; it is not inside a disabled fieldset. What holds: the new components are module-level and pure, no effect was added, the problem is held once at the lowest component that outlives the form, and every remaining state read chooses wording or a screen.</p>
+          <p>Note for the commit: <span class="font-mono text-xs">NotAllowedNow.tsx</span> is still only marked intent-to-add; stage it with the rest.</p>
+        </div>
+        <table class="w-full text-sm border-t border-slate-100">
+          <tr><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Severity</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">File</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Line</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Description</th></tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/ReworkScreen.tsx</td><td class="px-4 py-2">222, 268-277</td>
+            <td class="px-4 py-2">1 (new): on the rework screen the focus falls to the document body when the form goes after a refused resubmit that turns <span class="font-mono text-xs">editable</span> false; nothing takes the focus as <span class="font-mono text-xs">ReadOnlyNotice</span> does on the prepare screen. The same loss already happened after a successful resubmit at HEAD; the alert is announced before the form goes. Suggested: give the notice a ref, <span class="font-mono text-xs">tabIndex={-1}</span> and focus on the change, or record a follow-up for both paths.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/DeclarationForm.tsx; SubmissionPrepareScreen.tsx; ReworkScreen.tsx</td><td class="px-4 py-2">99-107; 179; 277</td>
+            <td class="px-4 py-2">2 (new): the refusal's list of reasons now sits loose on the page: the <span class="font-mono text-xs">ErrorPanel</span> and then a bare <span class="font-mono text-xs">&lt;ul&gt;</span> after the Declaration card, with no container or heading, below the button the person just pressed. Suggested: wrap the two in one labelled card.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/DeclarationForm.tsx</td><td class="px-4 py-2">129-137, 176</td>
+            <td class="px-4 py-2">3 (new): when the server cannot be reached, the same problem is shown up to three times (the submit's own, the wording read's, and the VA Submission re-read's, each an alert). The VA Submission's panel is added by the re-read. Suggested: read again only when the server answered.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/va-poc/EndorseScreen.tsx</td><td class="px-4 py-2">86-91, 159-164</td>
+            <td class="px-4 py-2">Round-one 5 (open, left on purpose): the segregation-of-duties sentence sits in panels that a person with a conflict never sees. Unchanged.</td>
+          </tr>
+        </table>
+      </details>
+
+      <details open class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">springboot (round 2, carried over)</span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN</span>
+        </summary>
+        <div class="px-5 pb-4 text-sm text-slate-600 space-y-2">
+          <p><span class="font-medium">Carried over, and still describes the final back end.</span> This review read the round-two back-end diff (13 files, with the new <span class="font-mono text-xs">StepGates.java</span>); nothing outside <span class="font-mono text-xs">frontend/</span> has changed since, so the files and line numbers below are the final ones.</p>
+          <p>All seven Spring skills applied; static read, suite result taken from the build log. Round-one status: T1 (Medium), C1, W1, T3, T4 and T5 closed; D1 not closed in effect; T2 open, left by the implementer.</p>
+          <p>spring-core: no finding. <span class="font-mono text-xs">StepGates</span> is constructor-injected with seven collaborators, none depending on <span class="font-mono text-xs">Submissions</span> or <span class="font-mono text-xs">Exemptions</span>, so there is no cycle; it is not proxied, has no mutable state, and refuses in the same order as before. spring-web: no finding (a small uncounted point: <span class="font-mono text-xs">SubmitTest.java</span> lines 55-56 assert <span class="font-mono text-xs">edit || submit</span> in one expression). spring-security: no finding; enforcement moved, not changed, and ArchitectureTest follows the move. spring-logging: no finding. spring-batch: not touched.</p>
+        </div>
+        <table class="w-full text-sm border-t border-slate-100">
+          <tr><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Severity</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">File</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Line</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Description</th></tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/StepGates.java</td><td class="px-4 py-2">90-95, 201-205, 226-229</td>
+            <td class="px-4 py-2">D1 (spring-data, round one, not closed in effect): the closed-Cycle query still runs on every view, and up to three times for a person with several roles on the System, because <span class="font-mono text-xs">Gate.refusal</span> asks the Cycle before the state for every gate whose ownership passes. Suggested: hand the three gates one memoised supplier; the order inside <span class="font-mono text-xs">Gate.refusal</span> stays. Can also be accepted as it stands.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/StepGates.java</td><td class="px-4 py-2">150-162, 170-174</td>
+            <td class="px-4 py-2">D2 (spring-data, new with the extraction): <span class="font-mono text-xs">atStep</span> and <span class="font-mono text-xs">stepped</span> depend on the caller's transaction and nothing makes Spring check it. Every caller has one today, as at HEAD, but a later caller outside a transaction would take the lock under auto-commit and still pass the gate. Suggested: <span class="font-mono text-xs">@Transactional(propagation = Propagation.MANDATORY)</span> on both; run the suite once after. Overlaps thermo-nuclear C.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/test/java/sg/annualva/ingestion/PermissionMatrixTest.java</td><td class="px-4 py-2">330-347</td>
+            <td class="px-4 py-2">T2 (spring-test, open from round one): what the matrix walk exercises on the true side is not pinned; whether the VA POC ever reads <span class="font-mono text-xs">endorse</span> true here depends on the fixture. StateTableTest covers each actor's true side explicitly. Suggested: assert the end state or narrow the Javadoc; accepting it is also reasonable. Overlaps thermo-nuclear E.</td>
+          </tr>
+        </table>
+      </details>
+
+    </main>
+  </body>
+</html>
