@@ -1,19 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchReadiness } from "../../api/findings.ts";
+import { fetchReadiness, type Readiness } from "../../api/findings.ts";
+import type { Problem } from "../../api/problem.ts";
 import { fetchReportFiles } from "../../api/reportFiles.ts";
 import { fetchScanReportModes } from "../../api/scanReports.ts";
 import {
   fetchSubmission,
-  isEditable,
   type AcceptedDeclaration,
-  type EditableState,
   type Submission,
   type SubmissionState,
 } from "../../api/submissions.ts";
 import { AppLink } from "../../app/AppLink.tsx";
-import { useResource } from "../../hooks/useResource.ts";
+import { useResource, type Resource } from "../../hooks/useResource.ts";
 import { ConditionalExemptionPanel } from "./ConditionalExemptionPanel.tsx";
-import { DeclarationForm } from "./DeclarationForm.tsx";
+import { DeclarationForm, SubmitProblem } from "./DeclarationForm.tsx";
 import { EditableContext } from "./Editable.tsx";
 import { FindingsSection } from "./FindingsSection.tsx";
 import { reworkPath, SMO_AREA_PATH } from "./paths.ts";
@@ -32,8 +31,12 @@ function AcceptedDeclarationView({ declaration }: { declaration: AcceptedDeclara
   );
 }
 
-/** Once submitted: when, that it is read-only now, and the Declaration as it was accepted. */
+/**
+ * In place of the Declaration form, when this person may not change the VA Submission: once submitted, when, that it is
+ * read-only now, and the Declaration as it was accepted; nothing for one never submitted.
+ */
 function SubmittedDeclaration({ submission }: { submission: Submission }) {
+  if (!submission.submittedAt && !submission.declaration) return null;
   return (
     <section className="card" aria-labelledby="declaration">
       <h3 id="declaration">Declaration</h3>
@@ -62,12 +65,15 @@ function ReworkNotice({ submission }: { submission: Submission | undefined }) {
 }
 
 /**
- * Why a VA Submission cannot be changed, one sentence for each state that `isEditable` refuses: the table does not
- * compile when one lacks a sentence, or when the rule changes. Whether a sentence is shown is not decided here: the
- * screen decides it once, with `isEditable`.
+ * What the read-only notice says in each state, as wording only: one sentence for every state (the table does not
+ * compile when one lacks a sentence). Whether the notice is shown is not decided here: the screen decides it once, from
+ * the server's `allowed.edit` (ADR 0062), so a sentence for a state the VA Submission is prepared in is read only when
+ * the server refuses this person changes all the same.
  */
-const READ_ONLY_REASONS: Readonly<Partial<Record<SubmissionState, string>>> = {
+const READ_ONLY_REASONS: Readonly<Record<SubmissionState, string>> = {
   NOT_STARTED: "It has not been started: start it from your Systems to prepare it.",
+  DRAFT: "It is a Draft, but you cannot change it now.",
+  RETURNED_FOR_REWORK: "It was returned for rework, but you cannot change it now.",
   IN_REVIEW:
     "It was submitted for review and is with the Cyber Manager. If it is returned for rework, you can change it again.",
   AWAITING_ENDORSEMENT:
@@ -78,7 +84,7 @@ const READ_ONLY_REASONS: Readonly<Partial<Record<SubmissionState, string>>> = {
   ENDORSED: "It is decided: a VA POC endorsed it. The work below is kept for audit.",
   NOT_ENDORSED: "It is decided: its VA Cycle closed before it was endorsed. The work below is kept for audit.",
   WITHDRAWN: "It is withdrawn: its System was retired before endorsement. The work below is kept for audit.",
-} satisfies Record<Exclude<SubmissionState, EditableState>, string>;
+};
 
 /**
  * An Exemption approved on a scheduled VA is not final yet: its VA is still to be recorded or confirmed, in the panel
@@ -87,7 +93,7 @@ const READ_ONLY_REASONS: Readonly<Partial<Record<SubmissionState, string>>> = {
 const CONDITIONAL_EXEMPTION_REASON =
   "A VA POC approved the Exemption on a scheduled VA, so it stays conditional until that VA is recorded and confirmed: where that stands is just below. The work prepared here is kept for audit and cannot be changed.";
 
-function readOnlyReason(submission: Submission): string | undefined {
+function readOnlyReason(submission: Submission): string {
   if (submission.state === "EXEMPTED" && submission.conditionalExemption?.conditional) {
     return CONDITIONAL_EXEMPTION_REASON;
   }
@@ -139,6 +145,43 @@ function ConditionalExemptionNotice({
 }
 
 /**
+ * The Declaration: the form while this person may change the VA Submission, otherwise as it was accepted; and a refused
+ * submit's problem, kept here and not in the form, since the VA Submission read again may turn `editable` false and
+ * take the form away while the problem must still show (ADR 0062 item 1).
+ */
+function DeclarationSection({
+  submission,
+  editable,
+  readiness,
+  classification,
+  reload,
+}: {
+  submission: Submission;
+  editable: boolean;
+  readiness: Resource<Readiness>;
+  classification: string;
+  reload: () => void;
+}) {
+  const [problem, setProblem] = useState<Problem | undefined>(undefined);
+  return (
+    <>
+      {editable ? (
+        <DeclarationForm
+          submission={submission}
+          readiness={readiness}
+          classification={classification}
+          reload={reload}
+          onProblem={setProblem}
+        />
+      ) : (
+        <SubmittedDeclaration submission={submission} />
+      )}
+      <SubmitProblem problem={problem} />
+    </>
+  );
+}
+
+/**
  * Where the SMO/Tech Lead prepares a VA Submission (stories 19, 20, 23, 24, 25, 26, 28, 35, 40 and 41): the three Scan
  * Report cards with how each is provided, their files and each file's pipeline status (asked for again while a file is
  * still being checked), the scan date and target of each report file and the form to enter a Finding by hand, the Findings
@@ -171,7 +214,8 @@ export function SubmissionPrepareScreen({
   }, [files.data, modes.data, reloadReadiness]);
   // Counts the Findings entered by hand on this screen, so the Findings are asked for again after each.
   const [entered, setEntered] = useState(0);
-  const editable = data ? isEditable(data.state) : false;
+  // The screen's one decision, the server's: whether this person may change the VA Submission now (ADR 0062).
+  const editable = data?.allowed.edit ?? false;
 
   return (
     <>
@@ -202,16 +246,13 @@ export function SubmissionPrepareScreen({
             readiness={readiness}
             classification={classification}
           />
-          {editable ? (
-            <DeclarationForm
-              submission={data}
-              readiness={readiness}
-              classification={classification}
-              onSubmitted={submission.reload}
-            />
-          ) : (
-            <SubmittedDeclaration submission={data} />
-          )}
+          <DeclarationSection
+            submission={data}
+            editable={editable}
+            readiness={readiness}
+            classification={classification}
+            reload={submission.reload}
+          />
         </EditableContext.Provider>
       ) : null}
     </>
