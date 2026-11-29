@@ -10,7 +10,9 @@ import tools.jackson.databind.JsonNode;
  * Story 58 (ticket 28): a person may not act at more than one step on the same VA Submission. Whoever acted at another
  * step is refused, and so is whoever the Register assigns to another step of its System, even before they act: the
  * System's SMO/Tech Lead counts as its submitter and its Cyber Manager as its reviewer. Every refusal is 403
- * {@code sod-conflict} and audited, and the Cyber Manager's inbox marks the same VA Submissions.
+ * {@code sod-conflict} and audited, and the Cyber Manager's inbox marks the same VA Submissions. The VA Submission read's
+ * Allowed Actions carry the same rule (ADR 0062): {@code review} and {@code submit} are false exactly where the command
+ * is refused.
  */
 class ReviewSegregationTest extends ReviewSeam1 {
 
@@ -68,10 +70,12 @@ class ReviewSegregationTest extends ReviewSeam1 {
         String proposal = currentProposalId(draft.smo(), sub, finding);
         ApiClient cm = signedInAs(CM);
         assertThat(sodMarked(cm, "SYS-F1")).isFalse();
+        assertThat(allowed(cm, sub).get("review").asBoolean()).as("ADR 0062: may review").isTrue();
 
         arrange.grant("SMO", CM, draft.systemId());
 
         assertThat(sodMarked(cm, "SYS-F1")).as("the inbox marks it").isTrue();
+        assertThat(allowed(cm, sub).get("review").asBoolean()).as("the read agrees with the marker").isFalse();
         assertSodConflict(reviewFinding(cm, finding, review(CONFIRMED, null, proposal)));
         assertThat(findingById(cm, sub, finding).get("reviewState").asString()).isEqualTo("PENDING");
     }
@@ -103,6 +107,9 @@ class ReviewSegregationTest extends ReviewSeam1 {
         arrange.grant("CYBER_MANAGER", SMO_A, draft.systemId());
         arrange.grant("SMO", CM_OTHER, other);
 
+        JsonNode allowed = allowed(draft.smo(), sub);
+        assertThat(allowed.get("edit").asBoolean()).as("segregation of duties does not stop the preparing").isTrue();
+        assertThat(allowed.get("submit").asBoolean()).as("ADR 0062: the submit's own rule").isFalse();
         assertSodConflict(submitAccepting(draft.smo(), sub));
         assertSodConflict(start(signedInAs(CM_OTHER), other));
 
@@ -124,8 +131,10 @@ class ReviewSegregationTest extends ReviewSeam1 {
         ApiClient cm = signedInAs(CM);
 
         assertThat(sodMarked(cm, "SYS-F1")).isFalse();
+        assertThat(allowed(cm, draft.submissionId()).get("review").asBoolean()).isTrue();
         reviewed(cm, draft.submissionId(), findingIds(cm, draft.submissionId()).getFirst(), CONFIRMED, null);
 
         assertThat(sodMarked(cm, "SYS-F1")).as("reviewing is their own step").isFalse();
+        assertThat(allowed(cm, draft.submissionId()).get("review").asBoolean()).as("and still theirs").isTrue();
     }
 }

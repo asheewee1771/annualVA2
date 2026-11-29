@@ -11,8 +11,9 @@ import { useReviewSession } from "./reviewSession.ts";
 const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
 
 /**
- * The "Finish the review" panel of a VA Submission In Review. The screen renders it only In Review, so the readiness read
- * (an audited read for a Cyber Manager) happens only then, and again with the screen's refresh after each review.
+ * The "Finish the review" panel of a VA Submission In Review. The screen renders it only while the server's
+ * `allowed.review` is true (ADR 0062), so the readiness read (an audited read for a Cyber Manager) happens only then, and
+ * again with the screen's refresh after each review.
  */
 export function FinishReview() {
   const { submissionId, classification, refreshKey, reviewed } = useReviewSession();

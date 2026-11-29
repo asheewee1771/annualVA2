@@ -1,5 +1,5 @@
 # Technical Architecture Document
-> Generated: 2026-11-25T11:34:15Z
+> Generated: 2026-11-29T05:56:48Z
 > Project: Annual VA (annualVA2): `frontend/` (React) and `backend/` (Spring Boot)
 > Laid out as `/tech-arch-doc` lays it out, for ticket 52 (IM8 pm-6). A point-in-time document: the tables and diagrams that can be read from the code are rewritten by `python scripts/refresh-tech-arch-doc.py`, the prose is written and reviewed by a person, and `DocumentationCompletenessTest` fails the build when a module, boundary port or adapter, profile, ADR or table is not named here. Section 7 says how to refresh it in the change that adds one.
 
@@ -37,11 +37,11 @@ Annual VA is the internal application that runs the organisation's annual vulner
 | `register` | 31 | The System Register: the Excel template, upload and preview, the locked apply, the Systems list, SMO Unreachable, the role-holder review. |
 | `retention` | 11 | Retention and disposal: the disposal list a VA POC approves and the executor that deletes files, then records, through the one path the append-only tables allow; the database checks every history row it deletes against the approved list (ADR 0050). |
 | `scan` | 4 | Quarantine and malware scan shared by the Scan Report pipeline and the Register upload. |
-| `submission` | 34 | The VA Submission state machine, submit, review steps, endorsement, Exemptions, the Overdue sweep, the Cycle lifecycle and role lapses. |
+| `submission` | 35 | The VA Submission state machine, submit, review steps, endorsement, Exemptions, the Overdue sweep, the Cycle lifecycle and role lapses. |
 | `web` | 10 | Cross-cutting HTTP: RFC 9457 problems, the correlation id, the refusal listener, CSRF and session bootstrap. |
 | `frontend` | see section 1.8 | The React single-page application. |
 
-20 back-end modules, 361 source files.
+20 back-end modules, 362 source files.
 <!-- /generated:module-summary -->
 
 ### 1.3 Module Interaction Diagram
@@ -751,7 +751,7 @@ Each module lists its purpose, the modules it imports and the modules that impor
 | `ScanProperties` | record | How the malware scan is driven (prefix annualva.scan). |
 
 #### `submission`
-- **Source files:** 34 under `backend/src/main/java/sg/annualva/submission/`
+- **Source files:** 35 under `backend/src/main/java/sg/annualva/submission/`
 - **Purpose:** The VA Submission state machine, submit, review steps, endorsement, Exemptions, the Overdue sweep, the Cycle lifecycle and role lapses.
 - **Uses (imports):** access, audit, cycle, jdbc, monitoring, parser, register, web
 - **Used by:** dashboard, finding, ingestion, notification
@@ -831,7 +831,7 @@ Each module lists its purpose, the modules it imports and the modules that impor
 ### 3.1 Decision Index
 
 <!-- generated:adr-index by scripts/refresh-tech-arch-doc.py -->
-Every architecture decision record is under `docs/adr/` (61 in all). Each states the decision, why it was taken and what it does not do; those with alternatives name them in the record. The status is the first sentence of the record's status line.
+Every architecture decision record is under `docs/adr/` (62 in all). Each states the decision, why it was taken and what it does not do; those with alternatives name them in the record. The status is the first sentence of the record's status line.
 
 | ID | Title | Status | Record |
 |---|---|---|---|
@@ -896,6 +896,7 @@ Every architecture decision record is under `docs/adr/` (61 in all). Each states
 | ADR 0059 | The file store is S3 with SSE-KMS, switched on by a property, and the other real adapters wait for mock-m-sso | accepted for the scope (the user's decision of 2026-10-29, recorded on ticket 51: build only the file store now) | [0059-the-file-store-is-s3-with-sse-kms-switched-on-by-property-and-the-other-real-adapters-wait-for-mock-m-sso](adr/0059-the-file-store-is-s3-with-sse-kms-switched-on-by-property-and-the-other-real-adapters-wait-for-mock-m-sso.md) |
 | ADR 0060 | The key signals are counted in one place and scraped with a bearer token, and health says only that the process is up | accepted as provisional for the repository's part of ticket 52 (IM8 lm-16, pm-6), by the user's decision of 2026-11-22 that ticket 52 lands as provisional | [0060-the-key-signals-are-counted-in-one-place-and-scraped-with-a-bearer-token](adr/0060-the-key-signals-are-counted-in-one-place-and-scraped-with-a-bearer-token.md) |
 | ADR 0061 | A report file is deleted softly, and a Finding goes only if it never had a proposal | accepted (ticket 60; the user's decisions of 2026-11-22 settle item 3, on the ticket's HITL 2 comment, item 4, docs/agents/reviewer-decisions.md "Ticket 60: a Manually Entered Finding that has had a proposal is not deleted", the hard delete of items 3 and 4, "Ticket 60: a Finding that never had a proposal is hard-deleted, an exception to the soft-delete rule", and items 1 and 5 on a rescan and the file it replaced, "Ticket 60: a parsed rescan and then the file it replaced can both be deleted"; item 8 added by ticket 68: one definition of a live report file, a refactor that adds `supersededByLiveRescan` to the API and changes nothing else a person sees) | [0061-a-report-file-is-deleted-softly-and-a-finding-goes-only-if-it-never-had-a-proposal](adr/0061-a-report-file-is-deleted-softly-and-a-finding-goes-only-if-it-never-had-a-proposal.md) |
+| ADR 0062 | A view states what its caller may do, by the rule its command refuses by | accepted (the user's decisions of 2026-11-28, from the architecture review's candidate 2; built by tickets 69 to 74) | [0062-a-view-states-what-its-caller-may-do-by-the-rule-its-command-refuses-by](adr/0062-a-view-states-what-its-caller-may-do-by-the-rule-its-command-refuses-by.md) |
 <!-- /generated:adr-index -->
 
 ### 3.2 Decision Details

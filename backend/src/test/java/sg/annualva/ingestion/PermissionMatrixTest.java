@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -36,7 +37,8 @@ import tools.jackson.databind.JsonNode;
  * <p>The people: nobody signed in; SYS-F1's SMO/Tech Lead and Cyber Manager; SYS-F2's (the "other" ones); the first VA
  * POC, signed in 10 minutes ago, so a step-up action asks for a fresh sign-in; and an Auditor (Release 2 builds what an
  * Auditor reads, so in Release 1 the role opens only what every role may read). SYS-F1's VA Submission is In Review with
- * a Bulk-set batch; SYS-F2's is Exempted on a conditional Exemption. Q3 of VA Cycle 2027, 15 September.
+ * a Bulk-set batch; SYS-F2's is Exempted on a conditional Exemption. Q3 of VA Cycle 2027, 15 September. Each person's
+ * Allowed Actions on SYS-F1's VA Submission must agree with what its commands answer them (ADR 0062 item 7).
  */
 class PermissionMatrixTest extends ExemptionSeam1 {
 
@@ -296,6 +298,93 @@ class PermissionMatrixTest extends ExemptionSeam1 {
     }
 
     private record Refused(String what, @Nullable String userId, Answer answer, @Nullable String intent) {}
+
+    /**
+     * ADR 0062 item 7: every person's Allowed Actions on SYS-F1's VA Submission agree with what each of its commands
+     * answers them. Each command of the state table that a key covers is sent by each person (the VA POC signed in just
+     * now, so no step-up stands in the way), right after that person reads the keys again: it is refused for a reason the
+     * server knew when they were read (401, 403, 404, or 409 {@code invalid-transition}) exactly when no key covering it
+     * is true, and never answered with a server error. A person who may not read the VA Submission reads no key and is
+     * refused every command. SYS-F1 is In Review,
+     * so only its Cyber Manager may act on it, by reviewing; whatever the review commands then move, each later read and
+     * answer must still agree. A true {@code edit} or {@code submit} is checked against its commands state by state in
+     * {@link StateTableTest}.
+     */
+    @Test
+    void everyPersonsAllowedActionsAgreeWithWhatEachCommandAnswersThem() {
+        arrangeTheSystems();
+        Map<Person, ApiClient> people = signedIn(Duration.ZERO);
+        String sub = ids.get("f1");
+        Map<Person, Set<String>> before = new EnumMap<>(Person.class);
+        people.forEach((person, client) -> before.put(person, trueKeys(client, sub)));
+        Map<Person, Set<String>> inReview = new EnumMap<>(Person.class);
+        for (Person person : Person.values()) {
+            inReview.put(person, person == Person.CM ? Set.of("review") : Set.of());
+        }
+        assertThat(before).as("In Review, only its Cyber Manager may act, by reviewing").isEqualTo(inReview);
+
+        StateTableTest.At f1 = f1(people.get(Person.SMO));
+        // The current Declaration ticked, as its SMO/Tech Lead reads it: not everyone may read the wording.
+        String accepting = declaration(true, currentVersion(people.get(Person.SMO)));
+        List<String> wrong = new ArrayList<>();
+        for (Person person : Person.values()) {
+            ApiClient client = people.get(person);
+            for (StateTableTest.Command command : StateTableTest.Command.values()) {
+                // A VA POC's return is the same request as the Cyber Manager's.
+                if (command.key() == null || command == StateTableTest.Command.RETURN_FROM_ENDORSEMENT) {
+                    continue;
+                }
+                Set<String> keys = trueKeys(client, sub);
+                boolean covered = covering(command).stream().anyMatch(keys::contains);
+                var answer = command == StateTableTest.Command.SUBMIT ? submit(client, sub, accepting)
+                        : StateTableTest.send(command, f1, client);
+                if (answer.status() >= 500 || StateTableTest.refusedForAReasonTheServerKnew(answer) == covered) {
+                    wrong.add(command + " as " + person + " reading " + keys + ": " + answer.status() + " "
+                            + answer.body());
+                }
+            }
+        }
+        assertThat(wrong).as("commands whose answer disagrees with the keys read just before").isEmpty();
+    }
+
+    /**
+     * SYS-F1 as the state table's commands address it, read by its SMO/Tech Lead's session (a new sign-in would end it,
+     * one session per person).
+     */
+    private StateTableTest.At f1(ApiClient smo) {
+        String sub = ids.get("f1");
+        return new StateTableTest.At(ids.get("f1system"), sub, ids.get("finding"),
+                currentProposalId(smo, sub, ids.get("finding")), ids.get("file"), ids.get("batch"),
+                justificationVersion(smo, sub, BURP_SUITE), null);
+    }
+
+    /**
+     * The keys that cover a command whoever sends it: a return is the Cyber Manager's at the reviewing step, or a VA
+     * POC's at the endorsing step (ADR 0047 item 1).
+     */
+    private static Set<String> covering(StateTableTest.Command command) {
+        return switch (command) {
+            case RETURN_FROM_REVIEW, RETURN_FROM_ENDORSEMENT -> Set.of("review", "endorse");
+            default -> Set.of(Objects.requireNonNull(command.key()));
+        };
+    }
+
+    /** The keys of the VA Submission read that are true for this person; none when they may not read it. */
+    private static Set<String> trueKeys(ApiClient client, String submissionId) {
+        var read = client.get(SUBMISSIONS + "/" + submissionId);
+        if (read.status() != 200) {
+            assertThat(read.status()).as(read.body()).isIn(401, 403, 404);
+            return Set.of();
+        }
+        JsonNode allowed = allowedOf(ApiClient.json(read));
+        Set<String> keys = new HashSet<>();
+        allowed.properties().forEach(key -> {
+            if (key.getValue().asBoolean()) {
+                keys.add(key.getKey());
+            }
+        });
+        return keys;
+    }
 
     @Test
     void everyStepUpActionAsksForAFreshSignInOnlyWhenTheLastOneIsStale() {

@@ -31,7 +31,7 @@ import sg.annualva.web.ResourceNotFoundException;
  * Exemptions (stories 43 to 46, ADR 0048). An SMO/Tech Lead requests one for their System at any time before it is
  * endorsed, and the VA Submission is frozen in Exemption Requested; a VA POC approves it (Exempted, final, the work kept
  * for audit; conditional when it rests on a scheduled VA) or rejects it (back to exactly the state it was in, with the
- * Overdue flag it had). Both are step commands through {@link Submissions#atStep}: the request at the submitting step,
+ * Overdue flag it had). Both are step commands through {@link StepGates#atStep}: the request at the submitting step,
  * the decision at the VA POC's endorsing step, each with segregation of duties, the closed-Cycle refusal and the row held
  * exclusively, and each move published for the notifications. A decision is a step-up action (IM8 ac-2). An approval on
  * a scheduled VA is a conditional Exemption (story 47, ADR 0051): its SMO/Tech Lead records that the VA happened, at the
@@ -120,14 +120,14 @@ public class Exemptions {
     static final String DECIDE_INTENT = "exemption-decide";
 
     /** Requesting: the SMO/Tech Lead, from any state before Endorsed in which nothing is pending. */
-    private static final Submissions.Gate REQUESTING = new Submissions.Gate(SubmissionStep.SUBMIT,
+    private static final StepGates.Gate REQUESTING = new StepGates.Gate(SubmissionStep.SUBMIT,
             EnumSet.of(SubmissionState.NOT_STARTED, SubmissionState.DRAFT, SubmissionState.IN_REVIEW,
                     SubmissionState.RETURNED_FOR_REWORK, SubmissionState.AWAITING_ENDORSEMENT),
             "state-not-exemptible",
             "An Exemption can be requested only before the VA Submission is endorsed, and not while one is pending.");
 
     /** Deciding: a VA POC, at the endorsing step (ADR 0042), while the VA Submission is Exemption Requested. */
-    private static final Submissions.Gate DECIDING = new Submissions.Gate(SubmissionStep.ENDORSE,
+    private static final StepGates.Gate DECIDING = new StepGates.Gate(SubmissionStep.ENDORSE,
             EnumSet.of(SubmissionState.EXEMPTION_REQUESTED), "state-not-decidable",
             "This Exemption can be decided only while its VA Submission is Exemption Requested.");
 
@@ -135,18 +135,19 @@ public class Exemptions {
      * Recording that a conditional Exemption's scheduled VA happened: the SMO/Tech Lead, while it is Exempted. Allowed
      * after the VA Cycle has closed (spec: a Q4 conditional Exemption resolves after the close; ADR 0044 item 6).
      */
-    private static final Submissions.Gate RECORDING = Submissions.Gate.afterClose(SubmissionStep.SUBMIT,
+    private static final StepGates.Gate RECORDING = StepGates.Gate.afterClose(SubmissionStep.SUBMIT,
             EnumSet.of(SubmissionState.EXEMPTED), "state-not-exempted",
             "The VA can be recorded only while the VA Submission is Exempted on a conditional Exemption.");
 
     /** Confirming a recorded VA: a VA POC, at the endorsing step, while it is Exempted; after the close too. */
-    private static final Submissions.Gate CONFIRMING = Submissions.Gate.afterClose(SubmissionStep.ENDORSE,
+    private static final StepGates.Gate CONFIRMING = StepGates.Gate.afterClose(SubmissionStep.ENDORSE,
             EnumSet.of(SubmissionState.EXEMPTED), "state-not-exempted",
             "The VA can be confirmed only while the VA Submission is Exempted on a conditional Exemption.");
 
     private static final String NOT_ALLOWED_NOW = "invalid-transition";
 
     private final Submissions submissions;
+    private final StepGates gates;
     private final SubmissionStore store;
     private final ExemptionStore exemptions;
     private final SubmitReadiness readiness;
@@ -160,11 +161,13 @@ public class Exemptions {
     private final Clock clock;
     private final ApplicationEventPublisher events;
 
-    Exemptions(Submissions submissions, SubmissionStore store, ExemptionStore exemptions, SubmitReadiness readiness,
-            ExemptionEvidence evidence, CycleCalendar calendar, AccessGuard guard, CurrentUser user, AuditActor actor,
-            AuditLog audit, StepUp stepUp, Clock clock, ApplicationEventPublisher events) {
+    Exemptions(Submissions submissions, StepGates gates, SubmissionStore store, ExemptionStore exemptions,
+            SubmitReadiness readiness, ExemptionEvidence evidence, CycleCalendar calendar, AccessGuard guard,
+            CurrentUser user, AuditActor actor, AuditLog audit, StepUp stepUp, Clock clock,
+            ApplicationEventPublisher events) {
         this.events = events;
         this.submissions = submissions;
+        this.gates = gates;
         this.store = store;
         this.exemptions = exemptions;
         this.readiness = readiness;
@@ -194,7 +197,7 @@ public class Exemptions {
     public Exemption request(UUID systemId, Request request) {
         AuditEvent refusedAs = actor.attribute(AuditEvent.of(AuditAction.EXEMPTION_REQUESTED, AuditOutcome.REFUSED));
         UUID id = submissions.forRequest(systemId, request.cycle(), refusedAs);
-        Submissions.AtStep target = submissions.atStep(id, REQUESTING, refusedAs, Submissions.Hold.EXCLUSIVE);
+        StepGates.AtStep target = gates.atStep(id, REQUESTING, refusedAs, StepGates.Hold.EXCLUSIVE);
         SubmissionStore.Row row = store.find(id).orElseThrow(ResourceNotFoundException::new);
         ExemptionFields.Parsed fields = ExemptionFields.parse(request, quarterOf(row), calendar.today());
         requireNothingScanning(target);
@@ -247,8 +250,8 @@ public class Exemptions {
     @Transactional
     public Exemption recordVa(UUID exemptionId, VaHappened happened) {
         UUID submissionId = exemptions.find(exemptionId).orElseThrow(ResourceNotFoundException::new).submissionId();
-        Submissions.AtStep target = submissions.atStep(submissionId, RECORDING,
-                refusedAs(AuditAction.EXEMPTION_VA_RECORDED, exemptionId), Submissions.Hold.EXCLUSIVE);
+        StepGates.AtStep target = gates.atStep(submissionId, RECORDING,
+                refusedAs(AuditAction.EXEMPTION_VA_RECORDED, exemptionId), StepGates.Hold.EXCLUSIVE);
         // Read again with the VA Submission held, so a record that committed meanwhile is seen.
         ExemptionStore.Row exemption = exemptions.find(exemptionId).orElseThrow(ResourceNotFoundException::new);
         LocalDate today = calendar.today();
@@ -272,7 +275,7 @@ public class Exemptions {
         return succeeded(target, AuditAction.EXEMPTION_VA_RECORDED, ExemptionEvent.Kind.VA_RECORDED, exemptionId, now);
     }
 
-    private RejectedRequestException alreadyRecorded(Submissions.AtStep target) {
+    private RejectedRequestException alreadyRecorded(StepGates.AtStep target) {
         return refused(target, "already-recorded", "This Exemption's VA has been recorded already.");
     }
 
@@ -290,8 +293,8 @@ public class Exemptions {
     public Exemption confirmVa(UUID exemptionId) {
         stepUp.require(DECIDE_INTENT);
         ExemptionStore.Row exemption = exemptions.find(exemptionId).orElseThrow(ResourceNotFoundException::new);
-        Submissions.AtStep target = submissions.atStep(exemption.submissionId(), CONFIRMING,
-                refusedAs(AuditAction.EXEMPTION_VA_CONFIRMED, exemptionId), Submissions.Hold.EXCLUSIVE);
+        StepGates.AtStep target = gates.atStep(exemption.submissionId(), CONFIRMING,
+                refusedAs(AuditAction.EXEMPTION_VA_CONFIRMED, exemptionId), StepGates.Hold.EXCLUSIVE);
         if (exemption.vaRecordedAt() == null) {
             throw refused(target, "va-not-recorded", "Nothing to confirm: the SMO/Tech Lead has not recorded the VA.");
         }
@@ -308,7 +311,7 @@ public class Exemptions {
     }
 
     /** Audits a refusal in an entry of its own (ADR 0014) with its fixed reason, then answers 409. */
-    private RejectedRequestException refused(Submissions.AtStep target, String reason, String sentence) {
+    private RejectedRequestException refused(StepGates.AtStep target, String reason, String sentence) {
         audit.recordIndependently(target.refused().with(DetailKey.REASON, reason));
         return new RejectedRequestException(HttpStatus.CONFLICT, NOT_ALLOWED_NOW, sentence);
     }
@@ -317,7 +320,7 @@ public class Exemptions {
      * Audits a command on an Exemption that moves no state, about its System and VA Submission, and publishes it for the
      * notifications, which listen after the commit.
      */
-    private Exemption succeeded(Submissions.AtStep target, AuditAction action, ExemptionEvent.Kind kind,
+    private Exemption succeeded(StepGates.AtStep target, AuditAction action, ExemptionEvent.Kind kind,
             UUID exemptionId, Instant now) {
         audit.record(actor.attribute(AuditEvent.of(action, AuditOutcome.SUCCESS)).onSystem(target.systemId())
                 .onSubmission(target.submissionId()).with(DetailKey.EXEMPTION_ID, exemptionId));
@@ -366,8 +369,8 @@ public class Exemptions {
         AuditAction action = decision.action;
         ExemptionStore.Row request = exemptions.find(exemptionId).orElseThrow(ResourceNotFoundException::new);
         UUID id = request.submissionId();
-        Submissions.AtStep target = submissions.atStep(id, DECIDING, refusedAs(action, exemptionId),
-                Submissions.Hold.EXCLUSIVE);
+        StepGates.AtStep target = gates.atStep(id, DECIDING, refusedAs(action, exemptionId),
+                StepGates.Hold.EXCLUSIVE);
         LocalDate lapsesOn = conditional(decision, request.basis()) ? ExemptionFields.lapsesOn(quarterOf(target)) : null;
         Instant now = clock.instant();
         if (!exemptions.decide(exemptionId, decision, user.id(), now, lapsesOn)) {
@@ -388,7 +391,7 @@ public class Exemptions {
      * by ({@link SubmitReadiness#FILES_SCANNING}): audited in an entry of its own, then 409 {@code files-scanning} naming
      * the files.
      */
-    private void requireNothingScanning(Submissions.AtStep target) {
+    private void requireNothingScanning(StepGates.AtStep target) {
         List<SubmitReadiness.Blocker> scanning = readiness.blockers(target.submissionId()).stream()
                 .filter(blocker -> blocker.reason().equals(SubmitReadiness.FILES_SCANNING)).toList();
         if (!scanning.isEmpty()) {
@@ -399,7 +402,7 @@ public class Exemptions {
         }
     }
 
-    private Quarter quarterOf(Submissions.AtStep target) {
+    private Quarter quarterOf(StepGates.AtStep target) {
         return quarterOf(store.find(target.submissionId()).orElseThrow(ResourceNotFoundException::new));
     }
 

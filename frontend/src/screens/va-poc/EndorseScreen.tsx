@@ -10,6 +10,7 @@ import { ErrorPanel } from "../../components/ErrorPanel.tsx";
 import { useResource } from "../../hooks/useResource.ts";
 import { FindingReview } from "../shared/FindingCells.tsx";
 import { FINDINGS_PAGE_SIZE, FindingsList } from "../shared/FindingsList.tsx";
+import { NotAllowedNow } from "../shared/NotAllowedNow.tsx";
 import { NotApplicableSection } from "../shared/NotApplicableSection.tsx";
 import { STATE_LABELS } from "../shared/systemStates.ts";
 import { endorsedSubmissionOf, VA_POC_PATH } from "./paths.ts";
@@ -195,9 +196,42 @@ function ReturnPanel({
 }
 
 /**
+ * Endorse and Return for rework when the server says this VA POC may take them now (`allowed.endorse`, ADR 0062): the
+ * key alone offers them. Without it, the state only chooses the wording (ADR 0062 item 8): Awaiting Endorsement, where
+ * the panels would be, the notice the screens show for a false key; in any other state nothing, as nothing is to be
+ * endorsed, after this VA POC's own endorsement or return included. The id is the route's, the one a comment kept
+ * across a fresh sign-in is matched by.
+ */
+function VaPocMoves({
+  submissionId,
+  endorsable,
+  awaiting,
+  classification,
+  problem,
+  mover,
+}: {
+  submissionId: string;
+  endorsable: boolean;
+  /** Awaiting Endorsement: the state the panels act in, for the wording only. */
+  awaiting: boolean;
+  classification: string;
+  problem: Problem | undefined;
+  mover: Mover;
+}) {
+  if (!endorsable) return awaiting ? <NotAllowedNow action="endorse or return" /> : null;
+  return (
+    <>
+      <EndorsePanel submissionId={submissionId} mover={mover} />
+      <ReturnPanel submissionId={submissionId} classification={classification} problem={problem} mover={mover} />
+    </>
+  );
+}
+
+/**
  * A VA POC's view of one VA Submission (stories 65, 66, 67 and 70): its state with the Overdue and Endorsed Late flags,
  * the not-applicable justifications and every Finding with what the Cyber Manager confirmed, all read only, and Endorse
- * and Return for rework while it is Awaiting Endorsement. Everything a person typed is shown as text.
+ * and Return for rework while the server's `allowed.endorse` is true (ADR 0062); Awaiting Endorsement without it, a
+ * notice says they cannot be taken now. Everything a person typed is shown as text.
  */
 export function EndorseScreen({ submissionId, classification }: { submissionId: string; classification: string }) {
   const [refreshKey, setRefreshKey] = useState(0);
@@ -226,11 +260,15 @@ export function EndorseScreen({ submissionId, classification }: { submissionId: 
           <ErrorPanel problem={problem} />
         </div>
       ) : null}
-      {submission.data?.state === "AWAITING_ENDORSEMENT" ? (
-        <>
-          <EndorsePanel submissionId={submissionId} mover={mover} />
-          <ReturnPanel submissionId={submissionId} classification={classification} problem={problem} mover={mover} />
-        </>
+      {submission.data ? (
+        <VaPocMoves
+          submissionId={submissionId}
+          endorsable={submission.data.allowed.endorse}
+          awaiting={submission.data.state === "AWAITING_ENDORSEMENT"}
+          classification={classification}
+          problem={problem}
+          mover={mover}
+        />
       ) : null}
       {reports.error ? <ErrorPanel problem={reports.error.problem} /> : null}
       {reports.data ? <NotApplicableSection id="endorse-not-applicable" reports={reports.data} /> : null}

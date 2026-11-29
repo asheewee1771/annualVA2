@@ -6,14 +6,16 @@ import {
   type ReworkQueue,
   type ReworkStage,
 } from "../../api/findings.ts";
+import type { Problem } from "../../api/problem.ts";
 import { fetchReportFiles, type ReportFile } from "../../api/reportFiles.ts";
 import { fetchScanReportModes, type ScanReportMode } from "../../api/scanReports.ts";
-import { fetchReturns, fetchSubmission, type SubmissionReturn } from "../../api/submissions.ts";
+import { fetchReturns, fetchSubmission, type Submission, type SubmissionReturn } from "../../api/submissions.ts";
 import { AppLink } from "../../app/AppLink.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
 import { useResource } from "../../hooks/useResource.ts";
 import { reportTitle } from "../shared/scanReports.ts";
-import { DeclarationForm } from "./DeclarationForm.tsx";
+import { NotAllowedNow } from "../shared/NotAllowedNow.tsx";
+import { DeclarationForm, SubmitProblem } from "./DeclarationForm.tsx";
 import { submissionPath, SMO_AREA_PATH } from "./paths.ts";
 import { ReworkFinding } from "./ReworkFinding.tsx";
 import { SubmissionSummary, WHEN } from "./SubmissionSummary.tsx";
@@ -206,6 +208,27 @@ function QueueAndFinding({
 }
 
 /**
+ * Whether it is reworked here now. Which screen it is: a Draft is prepared on the prepare screen, so this one works only
+ * once it is Returned for Rework. Whether this person may change it then is the server's `allowed.edit` (ADR 0062).
+ */
+function reworkable(submission: Submission | undefined): boolean {
+  return submission?.state === "RETURNED_FOR_REWORK" && submission.allowed.edit;
+}
+
+/**
+ * Why nothing is reworked here: it is not this screen's VA Submission (the choice of screen above), or, Returned for
+ * Rework, the server's `allowed.edit` is false, shown as every screen shows a false key.
+ */
+function NothingReworkedNotice({ submission }: { submission: Submission }) {
+  if (submission.state === "RETURNED_FOR_REWORK") return <NotAllowedNow action="change" />;
+  return (
+    <div className="notice" role="status">
+      <p>It is not Returned for Rework, so nothing is reworked here now.</p>
+    </div>
+  );
+}
+
+/**
  * The rework queue of a VA Submission Returned for Rework (stories 60, 61 and 62): why it came back (the return's
  * comment and the Disputed justifications), the stages with what is left in each, one Finding at a time with the Cyber
  * Manager's Dispute as text and the four statuses on keys 1 to 4, Enter to save and move on, and Resubmit. Previous and
@@ -214,9 +237,11 @@ function QueueAndFinding({
 export function ReworkScreen({ submissionId, classification }: { submissionId: string; classification: string }) {
   const { submission, queue, returns, reports, files, readiness } = useReworkData(submissionId);
   const data = submission.data;
-  const editable = data?.state === "RETURNED_FOR_REWORK";
+  const editable = reworkable(data);
   const latest = returns.data?.[0];
   const error = [queue, returns, reports, files].map((resource) => resource.error).find(Boolean);
+  // A refused resubmit's problem, kept here and not in the form, which goes once `allowed.edit` turns false (ADR 0062).
+  const [submitProblem, setSubmitProblem] = useState<Problem | undefined>(undefined);
 
   return (
     <>
@@ -225,11 +250,7 @@ export function ReworkScreen({ submissionId, classification }: { submissionId: s
         <AppLink path={submissionPath(submissionId)}>The whole VA Submission</AppLink>
       </p>
       <SubmissionSummary heading="Rework the VA Submission" submission={submission} />
-      {data && !editable ? (
-        <div className="notice" role="status">
-          <p>It is not Returned for Rework, so nothing is reworked here now.</p>
-        </div>
-      ) : null}
+      {data && !editable ? <NothingReworkedNotice submission={data} /> : null}
       {error ? <ErrorPanel problem={error.problem} /> : null}
       {latest ? <ReturnSummary submissionId={submissionId} latest={latest} reports={reports.data ?? []} /> : null}
       {queue.data ? (
@@ -249,9 +270,11 @@ export function ReworkScreen({ submissionId, classification }: { submissionId: s
           submission={data}
           readiness={readiness}
           classification={classification}
-          onSubmitted={submission.reload}
+          reload={submission.reload}
+          onProblem={setSubmitProblem}
         />
       ) : null}
+      <SubmitProblem problem={submitProblem} />
     </>
   );
 }

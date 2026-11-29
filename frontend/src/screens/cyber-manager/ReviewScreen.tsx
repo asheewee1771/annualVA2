@@ -4,7 +4,8 @@ import { fetchSubmission, type Submission } from "../../api/submissions.ts";
 import { AppLink } from "../../app/AppLink.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
 import { FilterChips, type Chip } from "../../components/FilterChips.tsx";
-import { useResource } from "../../hooks/useResource.ts";
+import { useResource, type Resource } from "../../hooks/useResource.ts";
+import { NotAllowedNow } from "../shared/NotAllowedNow.tsx";
 import { NotApplicableSection } from "../shared/NotApplicableSection.tsx";
 import { reportTitle } from "../shared/scanReports.ts";
 import { STATE_LABELS } from "../shared/systemStates.ts";
@@ -58,7 +59,7 @@ function ChangedFindingsSection() {
   );
 }
 
-/** Which Quarter the VA Submission is in, its state and the Overdue flag; and why there are no controls when not In Review. */
+/** Which Quarter the VA Submission is in, its state and the Overdue flag. */
 function SubmissionSummary({ submission }: { submission: Submission }) {
   return (
     <p className="muted">
@@ -69,8 +70,34 @@ function SubmissionSummary({ submission }: { submission: Submission }) {
           <span className="flag flag--danger">Overdue</span>
         </>
       ) : null}
-      {submission.state === "IN_REVIEW" ? "" : ". It can be reviewed only while it is In Review."}
     </p>
+  );
+}
+
+/**
+ * Why there are no review controls, when the server's `allowed.review` is false; nothing while it is true, as the key
+ * alone offers them. The state only chooses the wording (ADR 0062 item 8): In Review, where the controls would be, the
+ * notice the screens show for a false key; in any other state, that it is reviewed only In Review, which holds whoever
+ * reads it, and after this Cyber Manager's own Finish review or return as well.
+ */
+function WhyNoReviewControls({ submission }: { submission: Submission }) {
+  if (submission.allowed.review) return null;
+  if (submission.state === "IN_REVIEW") return <NotAllowedNow action="review" />;
+  return <p className="muted">It can be reviewed only while it is In Review.</p>;
+}
+
+/**
+ * The VA Submission's summary and why there are no review controls when there are none; the problem of a read that
+ * failed beside them, as the last summary read is kept.
+ */
+function SubmissionHeading({ submission }: { submission: Resource<Submission> }) {
+  const { data, error } = submission;
+  return (
+    <>
+      {error ? <ErrorPanel problem={error.problem} /> : null}
+      {data ? <SubmissionSummary submission={data} /> : null}
+      {data ? <WhyNoReviewControls submission={data} /> : null}
+    </>
   );
 }
 
@@ -78,8 +105,9 @@ function SubmissionSummary({ submission }: { submission: Submission }) {
  * The Cyber Manager's review of one VA Submission (story 50): the not-applicable justifications, the Bulk-set batches with
  * their members grouped under them and Confirm batch or Dispute batch for each (story 51), and every other Finding, each
  * with what was proposed and Confirm or Dispute with a comment. Manually Entered Findings and not-applicable Scan Reports
- * are clearly marked (story 52). The controls show only while it is In Review; the server decides every refusal, including
- * segregation of duties (story 58), and the screen shows its problem. Everything a person typed is shown as text. After a
+ * are clearly marked (story 52). The controls show only while the server's `allowed.review` is true (ADR 0062);
+ * otherwise the screen says why there are none ({@link WhyNoReviewControls}). The server still decides every refusal,
+ * and the screen shows its problem. Everything a person typed is shown as text. After a
  * return, the Changed since last review filter narrows the Findings to those proposed again since (story 56).
  */
 export function ReviewScreen({ submissionId, classification }: { submissionId: string; classification: string }) {
@@ -88,7 +116,9 @@ export function ReviewScreen({ submissionId, classification }: { submissionId: s
   const [refreshKey, setRefreshKey] = useState(0);
   const submission = useResource(loadSubmission, refreshKey);
   const reports = useResource(loadReports, refreshKey);
-  const reviewable = submission.data?.state === "IN_REVIEW";
+  // Every review control, the return and Finish review included, shows only when the server says this person may review
+  // it now (ADR 0062).
+  const reviewable = submission.data?.allowed.review ?? false;
   const reviewed = useCallback(() => setRefreshKey((n) => n + 1), []);
   const [view, setView] = useState<FindingsView>("all");
   const session = useMemo<ReviewSession>(
@@ -105,8 +135,7 @@ export function ReviewScreen({ submissionId, classification }: { submissionId: s
           <AppLink path={auditHistoryPath(submissionId)}>Audit history</AppLink>
         </p>
         <h2>Review VA Submission</h2>
-        {submission.error ? <ErrorPanel problem={submission.error.problem} /> : null}
-        {submission.data ? <SubmissionSummary submission={submission.data} /> : null}
+        <SubmissionHeading submission={submission} />
         {reports.error ? <ErrorPanel problem={reports.error.problem} /> : null}
         {reports.data ? <ReviewedJustifications reports={reports.data} /> : null}
         <FilterChips label="Show Findings" chips={VIEWS} selected={view} onSelect={setView} />

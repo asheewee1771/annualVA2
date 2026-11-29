@@ -130,4 +130,21 @@ abstract class SubmitSeam1 extends ScanReportSeam1 {
         assertThat(response.status()).as(response.body()).isEqualTo(200);
         return ApiClient.json(response);
     }
+
+    /** The keys of the VA Submission's Allowed Actions (ADR 0062 item 6). */
+    protected static final List<String> ALLOWED_KEYS = List.of("edit", "submit", "review", "endorse");
+
+    /** What this person may do to the VA Submission now, as its read answers it (ADR 0062): its four keys. */
+    protected static JsonNode allowed(ApiClient client, String submissionId) {
+        return allowedOf(submission(client, submissionId));
+    }
+
+    /** The Allowed Actions a VA Submission was answered with, every key present. */
+    protected static JsonNode allowedOf(JsonNode submission) {
+        JsonNode allowed = submission.get("allowed");
+        assertThat(allowed).as("the VA Submission read answers allowed").isNotNull();
+        assertThat(allowed.propertyNames()).as("every key is always present")
+                .containsExactlyInAnyOrderElementsOf(ALLOWED_KEYS);
+        return allowed;
+    }
 }

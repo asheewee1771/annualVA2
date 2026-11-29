@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -86,6 +87,28 @@ class StateTableTest extends ExemptionSeam1 {
             this.audited = audited;
             this.allowedIn = Set.of(allowedIn);
         }
+
+        /**
+         * The key of the VA Submission read's {@code allowed} that covers this command for its actor (ADR 0062 item 6);
+         * null for a command that is not the VA Submission's own (a start, an Exemption's).
+         */
+        @Nullable String key() {
+            return switch (this) {
+                case SUBMIT -> "submit";
+                case REVIEW_FINDING, REVIEW_JUSTIFICATION, REVIEW_BATCH, RETURN_FROM_REVIEW, PASS_TO_ENDORSEMENT ->
+                        "review";
+                case RETURN_FROM_ENDORSEMENT, ENDORSE -> "endorse";
+                case SET_MODE, ENTER_FINDING, PROPOSE, BULK_PROPOSE, UPLOAD, REPLACE, CONFIRM_SCAN_DATE, DELETE_FILE,
+                        DELETE_FINDING -> "edit";
+                case START, REQUEST_EXEMPTION, APPROVE_EXEMPTION, REJECT_EXEMPTION, RECORD_VA, CONFIRM_VA -> null;
+            };
+        }
+    }
+
+    /** Whether the table allows this actor, in this state, a command the key covers. */
+    static boolean allowedByTable(Actor actor, String key, String state) {
+        return Arrays.stream(Command.values()).anyMatch(command -> command.actor == actor
+                && key.equals(command.key()) && command.allowedIn.contains(state));
     }
 
     /**
@@ -144,6 +167,9 @@ class StateTableTest extends ExemptionSeam1 {
         Map<String, Integer> probed = new HashMap<>();
 
         Map<Actor, ApiClient> actors = actors();
+        if (at.submissionId() != null) {
+            assertAllowedAgreesWithTheTable(state, at.submissionId(), actors);
+        }
         for (Command command : Command.values()) {
             if (command.allowedIn.contains(state) || !at.has(command.needs)) {
                 continue;
@@ -212,10 +238,97 @@ class StateTableTest extends ExemptionSeam1 {
                 Arguments.of(EXEMPTION_REQUESTED, "CLOSE_CYCLE", NOT_ENDORSED));
     }
 
+    /** The commands the table's moves make; every other command moves nothing. */
+    static final Set<String> MOVES = moves().map(arguments -> (String) arguments.get()[1]).collect(Collectors.toSet());
+
+    /** A command a key covers that moves nothing: an edit, or a review of a Finding, a justification or a batch. */
+    static boolean keyedAndMovesNothing(Command command) {
+        return command.key() != null && !MOVES.contains(command.name());
+    }
+
+    /** The states in which the table allows a keyed command that moves nothing: Draft, Returned for Rework, In Review. */
+    static Stream<String> statesWithAKeyedCommandThatMovesNothing() {
+        return STATES.stream().filter(state -> Arrays.stream(Command.values())
+                .anyMatch(command -> keyedAndMovesNothing(command) && command.allowedIn.contains(state)));
+    }
+
+    /**
+     * Refused by what a key states: the access rules (401, 403 and 404, segregation of duties included) or the VA
+     * Submission's state or closed Cycle (409 {@code invalid-transition}). Any other answer, a success or a refusal of the
+     * request's own content (a stale proposal, nothing Disputed, a mode a Scan Report with files cannot take), is not. A
+     * server error is not either, so each walk fails on one before asking this.
+     */
+    static boolean refusedForAReasonTheServerKnew(ApiClient.Response answer) {
+        return switch (answer.status()) {
+            case 401, 403, 404 -> true;
+            case 409 -> ApiClient.json(answer).path("type").asString("").endsWith("/" + INVALID_TRANSITION);
+            default -> false;
+        };
+    }
+
+    /**
+     * ADR 0062 item 7, a true key's side: in each state where the table allows a keyed command that moves nothing, its
+     * actor reads the key true and the command is neither refused for a reason the server knew nor answered with a server
+     * error. These are the nine edits in
+     * Draft and Returned for Rework and the three reviews In Review; the deletes go last, as the table lists them. A
+     * keyed command that moves the VA Submission is made by the table's moves, which assert its key first.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("statesWithAKeyedCommandThatMovesNothing")
+    void aTrueKeysCommandsAreNotRefusedForAReasonTheServerKnew(String state) {
+        At at = arrive(state);
+        Map<Actor, ApiClient> actors = actors();
+        List<String> wrong = new ArrayList<>();
+        int sent = 0;
+        for (Command command : Command.values()) {
+            if (!keyedAndMovesNothing(command) || !command.allowedIn.contains(state)) {
+                continue;
+            }
+            ApiClient client = actors.get(command.actor);
+            assertThat(allowed(client, at.submissionId()).get(command.key()).asBoolean())
+                    .as(command.actor + "'s allowed." + command.key() + " before " + command + " in " + state).isTrue();
+            var answer = send(command, at, client);
+            sent++;
+            if (answer.status() >= 500 || refusedForAReasonTheServerKnew(answer)) {
+                wrong.add(command + ": " + answer.status() + " " + answer.body());
+            }
+        }
+
+        assertThat(sent).as("keyed commands sent in " + state).isPositive();
+        assertThat(wrong).as("commands refused in " + state + " although their key is true").isEmpty();
+        assertThat(stateOf(at)).as("none of them moves it").isEqualTo(state);
+    }
+
+    /**
+     * ADR 0062 item 7: each actor reads, in this state, Allowed Actions that are true exactly where the table allows that
+     * actor a command the key covers. A false key's commands are then sent and refused below. A true key's commands are
+     * sent by {@link #aTrueKeysCommandsAreNotRefusedForAReasonTheServerKnew} when they move nothing, and made by
+     * {@link #eachMoveTheTableAllowsLandsWhereItSaysAndIsAudited}, which asserts the key first, when they move it.
+     */
+    private static void assertAllowedAgreesWithTheTable(String state, String submissionId, Map<Actor, ApiClient> actors) {
+        for (Actor actor : Actor.values()) {
+            ApiClient client = actors.get(actor);
+            if (state.equals(WITHDRAWN) && actor != Actor.VA_POC) {
+                // Retiring the System revoked its SMO/Tech Lead's and Cyber Manager's roles for it (ADR 0049).
+                assertThat(client.get(SUBMISSIONS + "/" + submissionId).status()).isEqualTo(404);
+                continue;
+            }
+            JsonNode allowed = allowed(client, submissionId);
+            for (String key : ALLOWED_KEYS) {
+                assertThat(allowed.get(key).asBoolean()).as(actor + "'s allowed." + key + " in " + state)
+                        .isEqualTo(allowedByTable(actor, key, state));
+            }
+        }
+    }
+
     @ParameterizedTest(name = "{0} --{1}--> {2}")
     @MethodSource("moves")
     void eachMoveTheTableAllowsLandsWhereItSaysAndIsAudited(String from, String move, String to) {
         At at = arrive(from);
+        Arrays.stream(Command.values()).filter(command -> command.name().equals(move) && command.key() != null)
+                .forEach(command -> assertThat(allowed(signedIn(command.actor), at.submissionId())
+                        .get(command.key()).asBoolean()).as(command.actor + "'s allowed." + command.key() + " before "
+                        + move + " from " + from).isTrue());
 
         At after = make(move, at);
 
@@ -293,10 +406,21 @@ class StateTableTest extends ExemptionSeam1 {
 
     /** Each actor signed in now: SYS-F1's SMO/Tech Lead and Cyber Manager, and the first VA POC, fresh for a step-up. */
     private Map<Actor, ApiClient> actors() {
-        return Map.of(Actor.SMO, signedInAs(SMO_A), Actor.CYBER_MANAGER, signedInAs(CM), Actor.VA_POC, vaPoc());
+        return Map.of(Actor.SMO, signedIn(Actor.SMO), Actor.CYBER_MANAGER, signedIn(Actor.CYBER_MANAGER),
+                Actor.VA_POC, signedIn(Actor.VA_POC));
     }
 
-    private static ApiClient.Response send(Command command, At at, ApiClient client) {
+    /** One actor signed in now, as {@link #actors} signs each in. */
+    private ApiClient signedIn(Actor actor) {
+        return switch (actor) {
+            case SMO -> signedInAs(SMO_A);
+            case CYBER_MANAGER -> signedInAs(CM);
+            case VA_POC -> vaPoc();
+        };
+    }
+
+    /** Sends one command about SYS-F1 as it stands in {@code at}, with what it needs to pass every check but its own. */
+    static ApiClient.Response send(Command command, At at, ApiClient client) {
         String sub = at.submissionId();
         byte[] bytes = "{}".getBytes(StandardCharsets.UTF_8);
         return switch (command) {

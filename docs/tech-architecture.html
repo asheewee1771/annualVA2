@@ -204,7 +204,7 @@ td:first-child {
 </head>
 <body>
 <h1 id="technical-architecture-document">Technical Architecture Document</h1>
-<blockquote><p>Generated: 2026-11-25T11:34:15Z Project: Annual VA (annualVA2): <code>frontend/</code> (React) and <code>backend/</code> (Spring Boot) Laid out as <code>/tech-arch-doc</code> lays it out, for ticket 52 (IM8 pm-6). A point-in-time document: the tables and diagrams that can be read from the code are rewritten by <code>python scripts/refresh-tech-arch-doc.py</code>, the prose is written and reviewed by a person, and <code>DocumentationCompletenessTest</code> fails the build when a module, boundary port or adapter, profile, ADR or table is not named here. Section 7 says how to refresh it in the change that adds one.</p></blockquote>
+<blockquote><p>Generated: 2026-11-29T05:56:48Z Project: Annual VA (annualVA2): <code>frontend/</code> (React) and <code>backend/</code> (Spring Boot) Laid out as <code>/tech-arch-doc</code> lays it out, for ticket 52 (IM8 pm-6). A point-in-time document: the tables and diagrams that can be read from the code are rewritten by <code>python scripts/refresh-tech-arch-doc.py</code>, the prose is written and reviewed by a person, and <code>DocumentationCompletenessTest</code> fails the build when a module, boundary port or adapter, profile, ADR or table is not named here. Section 7 says how to refresh it in the change that adds one.</p></blockquote>
 <h2 id="1-architecture-narrative">1. Architecture Narrative</h2>
 <h3 id="1-1-system-overview">1.1 System Overview</h3>
 <p>Annual VA is the internal application that runs the organisation&#x27;s annual vulnerability assessment (VA): the VA Cycle and its Quarters, the System Register, VA Submissions with their Scan Reports and Findings, Cyber Manager review, VA POC endorsement, Exemptions, notifications, exports, the audit log and retention. Terms are those of <code>CONTEXT.md</code>; the authoritative requirements are the Gate-1-approved spec (<code>.scratch/annual-va/spec.md</code>).</p>
@@ -314,7 +314,7 @@ td:first-child {
 </tr>
 <tr>
 <td><code>submission</code></td>
-<td>34</td>
+<td>35</td>
 <td>The VA Submission state machine, submit, review steps, endorsement, Exemptions, the Overdue sweep, the Cycle lifecycle and role lapses.</td>
 </tr>
 <tr>
@@ -328,7 +328,7 @@ td:first-child {
 <td>The React single-page application.</td>
 </tr>
 </tbody></table></div>
-<p>20 back-end modules, 361 source files.</p>
+<p>20 back-end modules, 362 source files.</p>
 <h3 id="1-3-module-interaction-diagram">1.3 Module Interaction Diagram</h3>
 <p>Arrows run from the module that uses to the module used, read from the <code>import</code> statements of the source. <code>ArchitectureTest.modulesDependOnlyDownwards</code> names which module may use which and fails the build on any other use; <code>ModuleConventionsArchTest</code> keeps the modules free of cycles and the platform modules free of any dependency on a business module. The <code>app</code> composition root may use every module and nothing uses it, so its arrows are left out; <code>adapters</code> implements the ports of <code>boundary</code> and no module imports it (Spring wires its beans by type).</p>
 <pre class="mermaid">graph TD
@@ -2160,7 +2160,7 @@ td:first-child {
 </tbody></table></div>
 <h4 id="submission"><code>submission</code></h4>
 <ul>
-<li><strong>Source files:</strong> 34 under <code>backend/src/main/java/sg/annualva/submission/</code></li>
+<li><strong>Source files:</strong> 35 under <code>backend/src/main/java/sg/annualva/submission/</code></li>
 <li><strong>Purpose:</strong> The VA Submission state machine, submit, review steps, endorsement, Exemptions, the Overdue sweep, the Cycle lifecycle and role lapses.</li>
 <li><strong>Uses (imports):</strong> access, audit, cycle, jdbc, monitoring, parser, register, web</li>
 <li><strong>Used by:</strong> dashboard, finding, ingestion, notification</li>
@@ -2424,7 +2424,7 @@ td:first-child {
 </tbody></table></div>
 <h2 id="3-technology-decisions">3. Technology Decisions</h2>
 <h3 id="3-1-decision-index">3.1 Decision Index</h3>
-<p>Every architecture decision record is under <code>docs/adr/</code> (61 in all). Each states the decision, why it was taken and what it does not do; those with alternatives name them in the record. The status is the first sentence of the record&#x27;s status line.</p>
+<p>Every architecture decision record is under <code>docs/adr/</code> (62 in all). Each states the decision, why it was taken and what it does not do; those with alternatives name them in the record. The status is the first sentence of the record&#x27;s status line.</p>
 <div class="table-wrap"><table>
 <thead><tr>
 <th>ID</th>
@@ -2798,6 +2798,12 @@ td:first-child {
 <td>A report file is deleted softly, and a Finding goes only if it never had a proposal</td>
 <td>accepted (ticket 60; the user&#x27;s decisions of 2026-11-22 settle item 3, on the ticket&#x27;s HITL 2 comment, item 4, docs/agents/reviewer-decisions.md &quot;Ticket 60: a Manually Entered Finding that has had a proposal is not deleted&quot;, the hard delete of items 3 and 4, &quot;Ticket 60: a Finding that never had a proposal is hard-deleted, an exception to the soft-delete rule&quot;, and items 1 and 5 on a rescan and the file it replaced, &quot;Ticket 60: a parsed rescan and then the file it replaced can both be deleted&quot;; item 8 added by ticket 68: one definition of a live report file, a refactor that adds <code>supersededByLiveRescan</code> to the API and changes nothing else a person sees)</td>
 <td><a href="adr/0061-a-report-file-is-deleted-softly-and-a-finding-goes-only-if-it-never-had-a-proposal.md">0061-a-report-file-is-deleted-softly-and-a-finding-goes-only-if-it-never-had-a-proposal</a></td>
+</tr>
+<tr>
+<td>ADR 0062</td>
+<td>A view states what its caller may do, by the rule its command refuses by</td>
+<td>accepted (the user&#x27;s decisions of 2026-11-28, from the architecture review&#x27;s candidate 2; built by tickets 69 to 74)</td>
+<td><a href="adr/0062-a-view-states-what-its-caller-may-do-by-the-rule-its-command-refuses-by.md">0062-a-view-states-what-its-caller-may-do-by-the-rule-its-command-refuses-by</a></td>
 </tr>
 </tbody></table></div>
 <h3 id="3-2-decision-details">3.2 Decision Details</h3>

@@ -17,12 +17,20 @@ export type SubmissionState =
   | "WITHDRAWN"
   | "NOT_ENDORSED";
 
-/** The states in which the SMO/Tech Lead is still preparing it: the ones {@link isEditable} accepts. */
-export type EditableState = "DRAFT" | "RETURNED_FOR_REWORK";
-
-/** Whether the SMO/Tech Lead is still preparing it: anything else is read-only (the server refuses changes). */
-export function isEditable(state: SubmissionState): state is EditableState {
-  return state === "DRAFT" || state === "RETURNED_FOR_REWORK";
+/**
+ * What the signed-in person may do to the VA Submission now, as the server works it out by the rule its commands refuse
+ * by (Allowed Actions, ADR 0062). A screen offers a control only when its key is true; the command still decides, and a
+ * stale key pressed shows the server's problem. Step-up is not part of any key.
+ */
+interface SubmissionAllowed {
+  /** Change what the SMO/Tech Lead prepares: files, Findings, proposals, scan dates, Scan Report modes. */
+  edit: boolean;
+  /** Submit it for review; what else stands in the way is in the readiness read's blockers. */
+  submit: boolean;
+  /** Review it: Findings, batches, justifications, return for rework and Finish review. */
+  review: boolean;
+  /** Endorse it, or return it for rework as a VA POC. */
+  endorse: boolean;
 }
 
 /** The steps at which a person acts on a VA Submission. */
@@ -71,6 +79,8 @@ export interface Submission {
   acted: Acted[];
   /** Its latest Exemption approved on a scheduled VA: still conditional, confirmed or lapsed; null when it has none. */
   conditionalExemption: ConditionalExemption | null;
+  /** What the signed-in person may do to it now (ADR 0062): the screens offer their controls from this, never the state. */
+  allowed: SubmissionAllowed;
 }
 
 /** Where an Exemption approved on a scheduled VA stands. Dates are business dates; times are instants (UTC). */
