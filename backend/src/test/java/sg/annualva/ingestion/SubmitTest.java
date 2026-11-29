@@ -51,6 +51,9 @@ class SubmitTest extends SubmitSeam1 {
                 .containsExactly("declaration-changed");
         assertThat(answered.get("declaration").get("version").asInt()).isEqualTo(agreed);
         assertThat(answered.get("declaration").get("text").asString()).isEqualTo(shown.get("text").asString());
+        JsonNode allowed = allowedOf(answered);
+        assertThat(allowed.get("edit").asBoolean() || allowed.get("submit").asBoolean())
+                .as("ADR 0062: the submit's answer states the keys as they are after it").isFalse();
     }
 
     @Test

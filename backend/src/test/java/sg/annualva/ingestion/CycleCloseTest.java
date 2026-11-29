@@ -192,14 +192,58 @@ class CycleCloseTest extends CycleLifecycleSeam1 {
     @Test
     void afterTheCloseDateNoTransitionIsAcceptedEvenBeforeTheJobRuns() {
         Draft draft = awaitingEndorsement();
+        assertThat(allowed(vaPoc(), draft.submissionId()).get("endorse").asBoolean()).isTrue();
         today("2028-03-06");
 
+        assertThat(allowed(vaPoc(), draft.submissionId()).get("endorse").asBoolean())
+                .as("ADR 0062: the closed Cycle is a reason the server knows").isFalse();
         assertConflict(endorse(vaPoc(), draft.submissionId()), "invalid-transition");
 
         JsonNode refused = entries("SUBMISSION_ENDORSED", draft.systemId()).get(0);
         assertThat(refused.get("outcome").asString()).isEqualTo("REFUSED");
         assertThat(refused.get("detail").get("reason").asString()).isEqualTo("cycle-closed");
         assertThat(submission(vaPoc(), draft.submissionId()).get("state").asString()).isEqualTo(AWAITING_ENDORSEMENT);
+    }
+
+    /**
+     * ADR 0062 item 6: a write to what the SMO/Tech Lead prepares is not refused by a closed Cycle (its lock asks only
+     * whether the caller is the System's SMO/Tech Lead, and the state), but a submit is. So between the close date and the lifecycle job a Draft reads {@code edit}
+     * true and takes a proposal, and reads {@code submit} false and is refused.
+     */
+    @Test
+    void afterTheCloseDateADraftStillTakesChangesButNoSubmit() {
+        Draft draft = readyDraft();
+        String sub = draft.submissionId();
+        today("2028-03-06");
+        ApiClient smo = signedInAs(SMO_A);
+
+        JsonNode allowed = allowed(smo, sub);
+        assertThat(allowed.get("edit").asBoolean()).as("its lock does not ask the Cycle").isTrue();
+        assertThat(allowed.get("submit").asBoolean()).as("the submitting gate does").isFalse();
+        proposed(smo, findingIds(smo, sub).getFirst(), falsePositive("Still not reachable."));
+        assertConflict(submitAccepting(smo, sub), "invalid-transition");
+
+        JsonNode refused = entries("SUBMISSION_SUBMITTED", draft.systemId()).get(0);
+        assertThat(refused.get("detail").get("reason").asString()).isEqualTo("cycle-closed");
+        assertThat(submission(smo, sub).get("state").asString()).isEqualTo("DRAFT");
+    }
+
+    /** ADR 0062 item 6: the reviewing gate asks the closed Cycle too, so {@code review} reads false once it has closed. */
+    @Test
+    void afterTheCloseDateTheCyberManagerReadsReviewFalseAndIsRefused() {
+        Draft draft = inReview();
+        String sub = draft.submissionId();
+        assertThat(allowed(signedInAs(CM), sub).get("review").asBoolean()).isTrue();
+        today("2028-03-06");
+        ApiClient cm = signedInAs(CM);
+
+        assertThat(allowed(cm, sub).get("review").asBoolean()).as("the closed Cycle is a reason the server knows")
+                .isFalse();
+        String finding = findingIds(cm, sub).getFirst();
+        assertConflict(reviewFinding(cm, finding, review(CONFIRMED, null, currentProposalId(cm, sub, finding))),
+                "invalid-transition");
+        assertThat(entries("FINDING_REVIEWED", draft.systemId()).get(0).get("detail").get("reason").asString())
+                .isEqualTo("cycle-closed");
     }
 
     @Test

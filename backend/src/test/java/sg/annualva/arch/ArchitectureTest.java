@@ -197,18 +197,20 @@ class ArchitectureTest {
     /**
      * ADR 0035 as a gate: every command that records a person at a step of a VA Submission first asks the one
      * segregation-of-duties rule, {@code SegregationOfDuties.require}, so a later step command (return, pass to
-     * endorsement, endorse) cannot skip it. Only {@code Submissions} records a step.
+     * endorsement, endorse) cannot skip it. Only {@code StepGates}, the steps' gates that the commands of
+     * {@code Submissions} and {@code Exemptions} pass, records a step.
      */
     @Test
     void everyCommandThatRecordsAStepAsksSegregationOfDuties() throws Exception {
         Class<?> store = Class.forName("sg.annualva.submission.SubmissionStore");
         Class<?> sod = Class.forName("sg.annualva.submission.SegregationOfDuties");
-        noClasses().that().doNotHaveFullyQualifiedName(sg.annualva.submission.Submissions.class.getName())
+        Class<?> gates = Class.forName("sg.annualva.submission.StepGates");
+        noClasses().that().doNotHaveFullyQualifiedName(gates.getName())
                 .should().callMethod(store, "recordParticipation", java.util.UUID.class, java.util.UUID.class,
                         sg.annualva.submission.SubmissionStep.class, java.time.Instant.class)
-                .because("a step is recorded only by a command of Submissions, which asks segregation of duties first")
+                .because("a step is recorded only by the steps' gates, which ask segregation of duties first")
                 .check(main);
-        methods().that().areDeclaredIn(sg.annualva.submission.Submissions.class)
+        methods().that().areDeclaredIn(gates)
                 .should(new com.tngtech.archunit.lang.ArchCondition<com.tngtech.archunit.core.domain.JavaMethod>(
                         "ask segregation of duties before recording a step") {
                     @Override
@@ -226,7 +228,7 @@ class ArchitectureTest {
                     }
                 })
                 .check(main);
-        methods().that().areDeclaredIn(sg.annualva.submission.Submissions.class).and().doNotHaveName("stepped")
+        methods().that().areDeclaredIn(gates).and().doNotHaveName("stepped")
                 .should(new com.tngtech.archunit.lang.ArchCondition<com.tngtech.archunit.core.domain.JavaMethod>(
                         "leave recording a step to stepped") {
                     @Override
@@ -235,7 +237,7 @@ class ArchitectureTest {
                         if (method.getMethodCallsFromSelf().stream().anyMatch(call -> call.getTargetOwner()
                                 .isEquivalentTo(store) && call.getName().equals("recordParticipation"))) {
                             events.add(com.tngtech.archunit.lang.SimpleConditionEvent.violated(method,
-                                    method.getFullName() + " records a step outside Submissions.stepped"));
+                                    method.getFullName() + " records a step outside StepGates.stepped"));
                         }
                     }
                 })

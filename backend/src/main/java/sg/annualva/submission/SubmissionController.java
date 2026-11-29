@@ -96,6 +96,10 @@ public class SubmissionController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(submissions.returns(id));
     }
 
+    /**
+     * The VA Submission with the caller's Allowed Actions on it ({@code allowed}: {@code edit}, {@code submit},
+     * {@code review}, {@code endorse}; ADR 0062), which the screens offer their controls from.
+     */
     @GetMapping("/api/submissions/{id}")
     @PreAuthorize("hasAnyRole('SMO','CYBER_MANAGER','VA_POC')")
     public ResponseEntity<Submissions.Submission> submission(@PathVariable UUID id) {

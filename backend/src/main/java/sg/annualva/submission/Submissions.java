@@ -30,7 +30,6 @@ import sg.annualva.audit.AuditLog;
 import sg.annualva.audit.AuditOutcome;
 import sg.annualva.audit.DetailKey;
 import sg.annualva.cycle.CycleCalendar;
-import sg.annualva.cycle.CyclePhase;
 import sg.annualva.cycle.Quarter;
 import sg.annualva.cycle.VaCycle;
 import sg.annualva.parser.ReportText;
@@ -80,12 +79,30 @@ public class Submissions {
      * @param acted who acted at which step, in the order they first did
      * @param conditionalExemption its latest Exemption approved on a scheduled VA (ticket 42): still conditional,
      *     confirmed or lapsed; null when it has none
+     * @param allowed what the caller may do to it now (ADR 0062), worked out by {@link StepGates#allowed}; a command
+     *     that answers the VA Submission states the keys as they are after it
      */
     public record Submission(
             UUID id, UUID systemId, int cycle, int quarter, SubmissionState state, boolean overdue, boolean endorsedLate,
             LocalDate submitDue, LocalDate reviewDue, LocalDate endorseDue, @Nullable Instant startedAt,
             @Nullable Instant submittedAt, @Nullable Instant overdueSince, @Nullable AcceptedDeclaration declaration,
-            List<Acted> acted, @Nullable ConditionalExemption conditionalExemption) {}
+            List<Acted> acted, @Nullable ConditionalExemption conditionalExemption, Allowed allowed) {}
+
+    /**
+     * The VA Submission's Allowed Actions for the caller (ADR 0062 items 1 and 6): each key is true when the commands it
+     * covers would not be refused for any reason the server knows when the VA Submission is read, worked out by the rules
+     * those commands refuse by ({@link StepGates#allowed}). A key never promises success: the command still decides.
+     * Step-up is not part of any key (item 4); what else stands in the way of a submit stays in the readiness read's
+     * blockers.
+     *
+     * @param edit every write to what the SMO/Tech Lead prepares (a file, a Finding, a proposal, a scan date, a Scan
+     *     Report's mode): the checks {@link #lockForEdit} makes
+     * @param submit the submit: {@code edit}, and the submitting step's gate (the open Cycle) and segregation of duties
+     * @param review every review of a Finding, a batch or a justification, the Cyber Manager's return and the pass to
+     *     endorsement: the reviewing step's checks
+     * @param endorse the endorsement and a VA POC's return: the endorsing step's checks
+     */
+    public record Allowed(boolean edit, boolean submit, boolean review, boolean endorse) {}
 
     /**
      * Where a VA Submission's Exemption approved on a scheduled VA stands (story 47), for the SMO/Tech Lead's screen: ids,
@@ -173,68 +190,6 @@ public class Submissions {
     }
 
     /**
-     * How a step command holds the VA Submission's row: shared for a review, so that reviews run side by side,
-     * exclusively for a move to another state, so that it waits for every review in progress and none starts until it
-     * commits (ADR 0035 item 3).
-     */
-    enum Hold {
-        SHARED,
-        EXCLUSIVE
-    }
-
-    /**
-     * What a step command checks beyond ownership and segregation of duties: the step it acts at, the states it acts
-     * from, and the fixed reason and sentence of a refusal in any other state (ADR 0035 item 2, ADR 0042 item 1). The
-     * access guard's need is the step's own.
-     */
-    record Gate(SubmissionStep step, Set<SubmissionState> from, String refusedReason, String refusedSentence,
-            boolean openCycleOnly) {
-
-        Gate {
-            from = Set.copyOf(from);
-        }
-
-        /** A gate refused once the VA Submission's Cycle has closed (ADR 0044 item 6): every transition's. */
-        Gate(SubmissionStep step, Set<SubmissionState> from, String refusedReason, String refusedSentence) {
-            this(step, from, refusedReason, refusedSentence, true);
-        }
-
-        /**
-         * The one kind of gate a closed Cycle does not refuse: a conditional Exemption's VA recorded or confirmed (ticket
-         * 42), which the spec lets a Q4 System resolve after the close. It moves no state.
-         */
-        static Gate afterClose(SubmissionStep step, Set<SubmissionState> from, String refusedReason,
-                String refusedSentence) {
-            return new Gate(step, from, refusedReason, refusedSentence, false);
-        }
-    }
-
-    /** Submitting: the SMO/Tech Lead, in Draft or Returned for Rework. */
-    private static final Gate SUBMITTING = new Gate(SubmissionStep.SUBMIT,
-            Set.of(SubmissionState.DRAFT, SubmissionState.RETURNED_FOR_REWORK), "state-not-submittable",
-            "This VA Submission can be submitted only from Draft or Returned for Rework.");
-
-    /** Reviewing, returning and passing to endorsement: the Cyber Manager, In Review. */
-    private static final Gate REVIEWING = new Gate(SubmissionStep.REVIEW, Set.of(SubmissionState.IN_REVIEW),
-            "state-not-reviewable",
-            "This VA Submission can be reviewed, returned or passed to endorsement only while it is In Review.");
-
-    /** Endorsing and returning for rework: a VA POC, Awaiting Endorsement. */
-    private static final Gate ENDORSING = new Gate(SubmissionStep.ENDORSE,
-            Set.of(SubmissionState.AWAITING_ENDORSEMENT),
-            "state-not-endorsable",
-            "This VA Submission can be endorsed or returned by a VA POC only while it is Awaiting Endorsement.");
-
-    /**
-     * A VA Submission that passed a {@link Gate}: its row held as {@code hold} says until the caller's transaction ends,
-     * and the caller recorded at the gate's step. Only {@link #atStep} makes one, and only one held exclusively is moved.
-     *
-     * @param from the state it was found in, one of the gate's
-     * @param refused the entry a later refusal of the same command is recorded as, before its reason
-     */
-    record AtStep(UUID submissionId, UUID systemId, Gate gate, SubmissionState from, AuditEvent refused, Hold hold) {}
-
-    /**
      * What a write answers when the VA Submission is not in Draft or Returned for Rework: it audits its own refusal (ADR
      * 0014) and returns the 409 to throw.
      */
@@ -305,8 +260,6 @@ public class Submissions {
     /** The fixed code of a VA POC's return step-up (IM8 ac-2). */
     static final String RETURN_INTENT = "submission-return";
 
-    private static final String NOT_ALLOWED_NOW = "invalid-transition";
-
     private final SubmissionStore store;
     private final RegisterSystems register;
     private final CycleCalendar calendar;
@@ -322,11 +275,13 @@ public class Submissions {
     private final StepUp stepUp;
     private final ExemptionStore exemptions;
     private final DeclarationStore declarations;
+    private final StepGates gates;
 
     Submissions(SubmissionStore store, RegisterSystems register, CycleCalendar calendar, AccessGuard guard,
             CurrentUser user, AuditActor actor, AuditLog audit, Clock clock, SubmitReadiness readiness,
             ApplicationEventPublisher events, SegregationOfDuties sod, ReviewProgress progress, StepUp stepUp,
-            ExemptionStore exemptions, DeclarationStore declarations) {
+            ExemptionStore exemptions, DeclarationStore declarations, StepGates gates) {
+        this.gates = gates;
         this.exemptions = exemptions;
         this.declarations = declarations;
         this.store = store;
@@ -347,8 +302,8 @@ public class Submissions {
     /**
      * Starts the VA Submission for a System the caller is SMO/Tech Lead of. Ownership comes first, then the Cycle and the
      * Quarter ({@link #placed}); the VA Submission is then created in Draft (or a Not Started one taken), and the caller
-     * is recorded at the submitting step after segregation of duties allows it ({@link #stepped}), as at every step. A
-     * refusal rolls the start back; its entry names the System, and the VA Submission only when one was taken, since a
+     * is recorded at the submitting step after segregation of duties allows it ({@link StepGates#stepped}), as at every
+     * step. A refusal rolls the start back; its entry names the System, and the VA Submission only when one was taken, since a
      * created one is gone with the rollback.
      *
      * @param cycleYear the VA Cycle's year; null for the one running today (before the first live Cycle starts, that
@@ -370,9 +325,10 @@ public class Submissions {
         Optional<UUID> created = inserted(systemId, quarter, SubmissionState.DRAFT, now);
         UUID id = created
                 .or(() -> store.takeNotStarted(systemId, quarter.cycle(), now, calendar.dateOf(now), user.id()))
-                .orElseThrow(() -> refusedWith(refused, "already-started",
+                .orElseThrow(() -> gates.refusedWith(refused, "already-started",
                         "This System already has a VA Submission in this VA Cycle."));
-        stepped(SubmissionStep.SUBMIT, systemId, id, created.isPresent() ? refused : refused.onSubmission(id), () -> { });
+        gates.stepped(SubmissionStep.SUBMIT, systemId, id, created.isPresent() ? refused : refused.onSubmission(id),
+                () -> { });
         audit.record(actor.attribute(AuditEvent.of(AuditAction.SUBMISSION_STARTED, AuditOutcome.SUCCESS))
                 .onSystem(systemId).onSubmission(id).with(DetailKey.STATE_TO, SubmissionState.DRAFT.name()));
         return view(id);
@@ -383,7 +339,8 @@ public class Submissions {
      * the one there is, in whatever state, or, for a System that has none, one created Not Started, which the request then
      * moves (spec: "an Exemption on a Not Started System creates the VA Submission"). Ownership comes first (a System the
      * caller may not submit for is "not found"), then the Cycle and the Quarter as for a start, refused as
-     * {@code refusedAs}; the request's own checks, segregation of duties included, follow at its step ({@link #atStep}).
+     * {@code refusedAs}; the request's own checks, segregation of duties included, follow at its step
+     * ({@link StepGates#atStep}).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     UUID forRequest(UUID systemId, @Nullable Integer cycleYear, AuditEvent refusedAs) {
@@ -412,13 +369,13 @@ public class Submissions {
     private Quarter placed(UUID systemId, @Nullable Integer cycleYear, AuditEvent refused) {
         VaCycle cycle = calendar.running(cycleYear);
         store.holdCycle(cycle.year());
-        requireOpenCycle(cycle.year(), refused);
-        int inCycle = register.quarterIn(systemId, cycle.year()).orElseThrow(() -> refusedWith(refused,
+        gates.requireOpenCycle(cycle.year(), refused);
+        int inCycle = register.quarterIn(systemId, cycle.year()).orElseThrow(() -> gates.refusedWith(refused,
                 "not-in-cycle", "This System was not in the System Register when this VA Cycle's successor opened, so it "
                 + "has no VA Submission in this VA Cycle."));
         Quarter quarter = cycle.quarters().get(inCycle - 1);
         if (quarter.handledOutsideApp()) {
-            throw refusedWith(refused, "quarter-handled-outside-app",
+            throw gates.refusedWith(refused, "quarter-handled-outside-app",
                     "This System's Quarter is handled outside the app, so no VA Submission is started for it here.");
         }
         return quarter;
@@ -443,8 +400,9 @@ public class Submissions {
      */
     @Transactional
     public Submission submit(UUID id, DeclarationAnswer answer) {
-        AtStep target = atStep(id, SUBMITTING,
-                actor.attribute(AuditEvent.of(AuditAction.SUBMISSION_SUBMITTED, AuditOutcome.REFUSED)), Hold.EXCLUSIVE);
+        StepGates.AtStep target = gates.atStep(id, StepGates.SUBMITTING,
+                actor.attribute(AuditEvent.of(AuditAction.SUBMISSION_SUBMITTED, AuditOutcome.REFUSED)),
+                StepGates.Hold.EXCLUSIVE);
         Declarations.Text declaration = declarations.current();
         List<SubmitReadiness.Blocker> blockers = new ArrayList<>(readiness.blockers(id));
         declarationBlocker(answer, declaration.version()).ifPresent(blockers::add);
@@ -547,7 +505,7 @@ public class Submissions {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public ReviewTarget lockForReview(UUID id, AuditEvent refusedAs) {
-        AtStep target = atStep(id, REVIEWING, refusedAs, Hold.SHARED);
+        StepGates.AtStep target = gates.atStep(id, StepGates.REVIEWING, refusedAs, StepGates.Hold.SHARED);
         return new ReviewTarget(target.submissionId(), target.systemId(), target.refused());
     }
 
@@ -581,7 +539,7 @@ public class Submissions {
         }
         SubmissionStore.Located located = store.locate(id).orElseThrow(ResourceNotFoundException::new);
         return !reviewing.contains(located.systemId())
-                || ENDORSING.from().contains(located.state());
+                || StepGates.ENDORSING.from().contains(located.state());
     }
 
     /**
@@ -596,7 +554,7 @@ public class Submissions {
      *     400 {@code invalid-field} naming {@code comment}; 409 {@code nothing-disputed} when nothing is Disputed
      */
     private Submission returnFromReview(UUID id, ReturnRequest request) {
-        AtStep target = atStep(id, REVIEWING, refusedReturn(), Hold.EXCLUSIVE);
+        StepGates.AtStep target = gates.atStep(id, StepGates.REVIEWING, refusedReturn(), StepGates.Hold.EXCLUSIVE);
         String comment = returnComment(request.comment(), false);
         if (!progress.outcome(id).returnable()) {
             audit.recordIndependently(target.refused().with(DetailKey.REASON, "nothing-disputed"));
@@ -619,7 +577,7 @@ public class Submissions {
      */
     private Submission returnFromEndorsement(UUID id, ReturnRequest request) {
         stepUp.require(RETURN_INTENT);
-        AtStep target = atStep(id, ENDORSING, refusedReturn(), Hold.EXCLUSIVE);
+        StepGates.AtStep target = gates.atStep(id, StepGates.ENDORSING, refusedReturn(), StepGates.Hold.EXCLUSIVE);
         String comment = returnComment(request.comment(), true);
         return returned(target, comment, ReviewProgress.Disputed.NONE);
     }
@@ -629,7 +587,7 @@ public class Submissions {
      * caller is recorded at the step, the return is audited with the {@code count} attached and a {@link SubmissionEvent}
      * is published for the notifications.
      */
-    private Submission returned(AtStep target, @Nullable String comment, ReviewProgress.Disputed disputed) {
+    private Submission returned(StepGates.AtStep target, @Nullable String comment, ReviewProgress.Disputed disputed) {
         UUID id = target.submissionId();
         Instant now = clock.instant();
         store.insertReturn(id, target.gate().step(), comment, user.id(), now, disputed);
@@ -658,8 +616,9 @@ public class Submissions {
      */
     @Transactional
     public Submission passToEndorsement(UUID id) {
-        AtStep target = atStep(id, REVIEWING,
-                actor.attribute(AuditEvent.of(AuditAction.SUBMISSION_PASSED, AuditOutcome.REFUSED)), Hold.EXCLUSIVE);
+        StepGates.AtStep target = gates.atStep(id, StepGates.REVIEWING,
+                actor.attribute(AuditEvent.of(AuditAction.SUBMISSION_PASSED, AuditOutcome.REFUSED)),
+                StepGates.Hold.EXCLUSIVE);
         List<SubmitReadiness.Blocker> unconfirmed = progress.outcome(id).endorsementBlockers();
         if (!unconfirmed.isEmpty()) {
             audit.recordIndependently(target.refused().with(DetailKey.REASON, "not-confirmed")
@@ -692,8 +651,9 @@ public class Submissions {
     @Transactional
     public Submission endorse(UUID id) {
         stepUp.require(ENDORSE_INTENT);
-        AtStep target = atStep(id, ENDORSING,
-                actor.attribute(AuditEvent.of(AuditAction.SUBMISSION_ENDORSED, AuditOutcome.REFUSED)), Hold.EXCLUSIVE);
+        StepGates.AtStep target = gates.atStep(id, StepGates.ENDORSING,
+                actor.attribute(AuditEvent.of(AuditAction.SUBMISSION_ENDORSED, AuditOutcome.REFUSED)),
+                StepGates.Hold.EXCLUSIVE);
         Instant now = clock.instant();
         return moved(target, SubmissionState.ENDORSED, now, today -> AuditEvent.of(AuditAction.SUBMISSION_ENDORSED,
                 AuditOutcome.SUCCESS).with(DetailKey.ENDORSED_LATE, store.endorsed(id, now, today)));
@@ -715,53 +675,14 @@ public class Submissions {
     }
 
     /**
-     * A step command's checks, in order (ADR 0035 item 2, ADR 0042 item 1): ownership (the step's need over the System;
-     * any other is "not found", ADR 0013); then, with the VA Submission's row held as {@code hold} says until the caller's
-     * transaction ends, segregation of duties (403 {@code sod-conflict}) and the gate's state (409
-     * {@code invalid-transition}), the closed Cycle between them for a gate that asks it. Each refusal is audited in an
-     * entry of its own, as {@code refusedAs} about the System and the VA Submission with a fixed reason. The caller is
-     * then recorded at the gate's step ({@link #stepped}), kept only if their command commits.
-     */
-    AtStep atStep(UUID id, Gate gate, AuditEvent refusedAs, Hold hold) {
-        SubmissionStore.Located located = store.locate(id).orElseThrow(ResourceNotFoundException::new);
-        guard.requireSystem(located.systemId(), gate.step().need());
-        SubmissionStore.Located held = (hold == Hold.EXCLUSIVE ? store.lockForMove(id) : store.lockForEdit(id))
-                .orElseThrow(ResourceNotFoundException::new);
-        AuditEvent refused = refusedAs.onSystem(held.systemId()).onSubmission(id);
-        SubmissionState from = held.state();
-        stepped(gate.step(), held.systemId(), id, refused, () -> {
-            if (gate.openCycleOnly()) {
-                requireOpenCycle(held.cycleYear(), refused);
-            }
-            if (!gate.from().contains(from)) {
-                audit.recordIndependently(refused.with(DetailKey.REASON, gate.refusedReason()));
-                throw new RejectedRequestException(HttpStatus.CONFLICT, NOT_ALLOWED_NOW, gate.refusedSentence());
-            }
-        });
-        return new AtStep(id, held.systemId(), gate, from, refused, hold);
-    }
-
-    /**
-     * The one place a person is recorded at a step of a VA Submission (ADR 0035 item 1): segregation of duties first (403
-     * {@code sod-conflict}, audited as {@code refused}), then the command's own {@code checks} of the VA Submission, then
-     * the caller recorded at the step, kept only if their command commits. Every step command comes here: through
-     * {@link #atStep}, or, for a start, with the row it has just created or taken.
-     */
-    private void stepped(SubmissionStep step, UUID systemId, UUID id, AuditEvent refused, Runnable checks) {
-        sod.require(step, systemId, id, refused);
-        checks.run();
-        store.recordParticipation(id, user.id(), step, clock.instant());
-    }
-
-    /**
      * Moves a VA Submission that passed its gate from the gate's state to {@code to}. {@code write} runs the move's own
      * statement on today's business date ({@link SubmissionStore}: the state, the Overdue flag and the milestone it
      * reaches) and answers the success entry with what the move adds to it; this records that entry with the states and
      * publishes the event the notifications listen for after the commit. Only a VA Submission held exclusively is moved,
      * so a move never overtakes a review in progress (ADR 0039).
      */
-    Submission moved(AtStep target, SubmissionState to, Instant now, Function<LocalDate, AuditEvent> write) {
-        if (target.hold() != Hold.EXCLUSIVE) {
+    Submission moved(StepGates.AtStep target, SubmissionState to, Instant now, Function<LocalDate, AuditEvent> write) {
+        if (target.hold() != StepGates.Hold.EXCLUSIVE) {
             throw new IllegalStateException("a move holds the VA Submission exclusively (ADR 0039)");
         }
         UUID id = target.submissionId();
@@ -807,7 +728,7 @@ public class Submissions {
     @Transactional(readOnly = true)
     public ReadTarget precheckEdit(UUID id, Refusal onRefused) {
         SubmissionStore.Located located = owned(id);
-        if (!editable(located.state())) {
+        if (!StepGates.editable(located.state())) {
             throw onRefused.refuse(id, located.systemId());
         }
         return new ReadTarget(id, located.systemId());
@@ -822,7 +743,7 @@ public class Submissions {
 
     /** A VA Submission whose row the caller holds, read in its state: one not in Draft or Returned for Rework is refused. */
     private static void requireEditable(SubmissionStore.Located held, UUID id, UUID systemId, Refusal onRefused) {
-        if (!editable(held.state())) {
+        if (!StepGates.editable(held.state())) {
             throw onRefused.refuse(id, systemId);
         }
     }
@@ -833,7 +754,7 @@ public class Submissions {
         return new Submission(row.id(), row.systemId(), row.cycleYear(), row.quarter(), row.state(), row.overdue(),
                 row.endorsedLate(), row.submitDue(), row.reviewDue(), row.endorseDue(), row.startedAt(),
                 row.submittedAt(), row.overdueSince(), store.latestDeclaration(id).orElse(null), store.participation(id),
-                exemptions.latestConditional(id).map(Submissions::conditionalExemption).orElse(null));
+                exemptions.latestConditional(id).map(Submissions::conditionalExemption).orElse(null), gates.allowed(row));
     }
 
     private static ConditionalExemption conditionalExemption(ExemptionStore.Row row) {
@@ -890,40 +811,10 @@ public class Submissions {
     }
 
     /**
-     * The states in which the SMO/Tech Lead is still preparing the VA Submission (story 20): those it is submitted from.
-     */
-    private static boolean editable(SubmissionState state) {
-        return SUBMITTING.from().contains(state);
-    }
-
-    /**
-     * After its VA Cycle closes no transition is accepted (story 68, ADR 0044): neither once the close is recorded nor
-     * after the Cycle's close date before the lifecycle job records it. Audited in an entry of its own as {@code refused}
-     * with {@code reason} {@code cycle-closed}, then 409 {@code invalid-transition}. The one exception, a Q4 conditional
-     * Exemption's VA recorded, confirmed or lapsed after the close (ADR 0051), passes a {@link Gate#afterClose} gate or
-     * is the lapse job, neither of which asks this.
-     */
-    private void requireOpenCycle(int cycleYear, AuditEvent refused) {
-        boolean closed = calendar.cycle(cycleYear).map(cycle -> cycle.phaseOn(calendar.today()) == CyclePhase.CLOSED)
-                .orElse(true);
-        if (closed) {
-            audit.recordIndependently(refused.with(DetailKey.REASON, "cycle-closed"));
-            throw new RejectedRequestException(HttpStatus.CONFLICT, NOT_ALLOWED_NOW,
-                    "This VA Cycle is closed, so its VA Submissions take no more steps.");
-        }
-    }
-
-    /** Audits the refusal in a transaction of its own, then answers 409; the reason and sentence are fixed text. */
-    private RejectedRequestException refusedWith(AuditEvent refused, String reason, String detail) {
-        audit.recordIndependently(refused.with(DetailKey.REASON, reason));
-        return new RejectedRequestException(HttpStatus.CONFLICT, NOT_ALLOWED_NOW, detail);
-    }
-
-    /**
      * A submit with something in the way: audited in a transaction of its own with how many reasons there are, then 409
      * {@code not-ready} listing them.
      */
-    private RejectedRequestException notReady(AtStep target, List<SubmitReadiness.Blocker> blockers) {
+    private RejectedRequestException notReady(StepGates.AtStep target, List<SubmitReadiness.Blocker> blockers) {
         audit.recordIndependently(target.refused().with(DetailKey.REASON, "not-ready")
                 .with(DetailKey.COUNT, blockers.size()));
         return RejectedRequestException.withReasons(HttpStatus.CONFLICT, "not-ready",

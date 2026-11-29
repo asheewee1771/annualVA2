@@ -11,6 +11,7 @@ import tools.jackson.databind.JsonNode;
  * Story 70 (ticket 34, ADR 0039 item 5): a VA POC who acted at another step of a VA Submission, or whom the Register names
  * as its System's SMO/Tech Lead or Cyber Manager, is refused its endorsement, and the other VA POC endorses it. Holding
  * the VA POC role assigns nobody to the endorsing step, so such a VA POC still submits and reviews their own Systems.
+ * The VA Submission read's {@code allowed.endorse} carries the same rule (ADR 0062).
  */
 class EndorseSegregationTest extends EndorseSeam1 {
 
@@ -64,12 +65,16 @@ class EndorseSegregationTest extends EndorseSeam1 {
 
         registeredWith(POC_ONE, CM);
         assertThat(boardCard(vaPoc()).get("sodConflict").asBoolean()).as("assigned as its SMO/Tech Lead").isTrue();
+        assertThat(allowed(vaPoc(), sub).get("endorse").asBoolean()).as("ADR 0062: the read agrees").isFalse();
         assertSodConflict(endorse(vaPoc(), sub));
+        assertSodConflict(returnForRework(vaPoc(), sub, "The plan's date is too late."));
         registeredWith(SMO_A, POC_ONE);
         assertThat(boardCard(vaPoc()).get("sodConflict").asBoolean()).as("assigned as its Cyber Manager").isTrue();
+        assertThat(allowed(vaPoc(), sub).get("endorse").asBoolean()).as("ADR 0062: the read agrees").isFalse();
         assertSodConflict(endorse(vaPoc(), sub));
 
         assertThat(entries("SUBMISSION_ENDORSED", draft.systemId())).hasSize(2);
+        assertThat(allowed(otherVaPoc(), sub).get("endorse").asBoolean()).as("the other VA POC may").isTrue();
         assertThat(endorsed(otherVaPoc(), sub).get("state").asString()).isEqualTo(ENDORSED);
     }
 

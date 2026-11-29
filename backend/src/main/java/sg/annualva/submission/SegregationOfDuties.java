@@ -27,7 +27,7 @@ import sg.annualva.web.RejectedRequestException;
  * return, the pass to endorsement, the endorsement, and an Exemption's request and decision (ADR 0048). A VA POC is
  * assigned to no step by their role and counts at the endorsing step only once they act there (ADR 0039 item 5). {@code ArchitectureTest} keeps it so: a method that
  * records a step must call {@link #require}. The read models mark the same VA Submissions through {@link #conflictedAt},
- * so a marker and a refusal never disagree.
+ * and the VA Submission read's Allowed Actions read it too (ADR 0062), so a marker, a key and a refusal never disagree.
  */
 @Component
 class SegregationOfDuties {
