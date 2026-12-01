@@ -129,7 +129,8 @@ function ConfirmForm({
  * The scan date and target of one parsed report file (story 25): what the file says, pre-filled for the SMO/Tech Lead to
  * confirm or correct, each input with its classification label (IM8 dp-8). A Burp Suite export records only when it was
  * exported, which is said, and its scan date must be given. A scan date or target that differs from the file's is marked,
- * never refused.
+ * never refused. The form is offered only when the server's `allowed.confirm` is true (ADR 0062): otherwise, once the
+ * VA Submission is submitted, what the file says and what was confirmed are shown.
  * The server judges the dates; everything shown is text.
  */
 export function ScanDateForm({
@@ -154,17 +155,19 @@ export function ScanDateForm({
         <>
           <FromTheFile metadata={data} />
           <Confirmed metadata={data} />
-          <ConfirmForm
-            key={`${data.confirmedScanDate ?? ""}|${data.confirmedTarget ?? ""}`}
-            submissionId={submissionId}
-            file={file}
-            metadata={data}
-            classification={classification}
-            onSaved={() => {
-              metadata.reload();
-              onConfirmed();
-            }}
-          />
+          {file.allowed.confirm ? (
+            <ConfirmForm
+              key={`${data.confirmedScanDate ?? ""}|${data.confirmedTarget ?? ""}`}
+              submissionId={submissionId}
+              file={file}
+              metadata={data}
+              classification={classification}
+              onSaved={() => {
+                metadata.reload();
+                onConfirmed();
+              }}
+            />
+          ) : null}
         </>
       ) : error ? null : (
         <p className="muted">Loading the scan date and target…</p>

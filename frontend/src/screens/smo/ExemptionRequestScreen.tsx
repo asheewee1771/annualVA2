@@ -35,7 +35,8 @@ function EvidenceFileChoice({
 }) {
   const load = useCallback(() => (submissionId ? fetchReportFiles(submissionId) : Promise.resolve([])), [submissionId]);
   const files = useResource(load);
-  const ready = (files.data ?? []).filter((file) => file.kind === "EVIDENCE" && file.status === "READY");
+  // Which files may be named as evidence is the server's (`allowed.useAsEvidence`, ADR 0062).
+  const ready = (files.data ?? []).filter((file) => file.allowed.useAsEvidence);
   return (
     <ClassifiedField label="Evidence file (optional)" classification={classification} id="exemption-file">
       <select id="exemption-file" value={value} disabled={busy} onChange={(event) => onChange(event.target.value)}>

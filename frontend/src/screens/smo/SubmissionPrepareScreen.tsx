@@ -216,6 +216,15 @@ export function SubmissionPrepareScreen({
   const [entered, setEntered] = useState(0);
   // The screen's one decision, the server's: whether this person may change the VA Submission now (ADR 0062).
   const editable = data?.allowed.edit ?? false;
+  // A file's Allowed Actions include the VA Submission's answer (ADR 0062 item 3): once that answer changes (a submit,
+  // say), the files are asked for again, so their controls follow it.
+  const reloadFiles = files.reload;
+  const lastEdit = useRef<boolean | undefined>(undefined);
+  useEffect(() => {
+    if (data === undefined) return;
+    if (lastEdit.current !== undefined && lastEdit.current !== data.allowed.edit) reloadFiles();
+    lastEdit.current = data.allowed.edit;
+  }, [data, reloadFiles]);
 
   return (
     <>

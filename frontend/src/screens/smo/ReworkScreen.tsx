@@ -168,9 +168,9 @@ function useReworkData(submissionId: string) {
   };
 }
 
-/** The supporting evidence files that have finished their checks: what a Risk Accepted proposal may name as its memo. */
+/** What a Risk Accepted proposal may name as its memo: the files the server allows as evidence (ADR 0062). */
 function readyEvidence(files: readonly ReportFile[] | undefined): ReportFile[] {
-  return (files ?? []).filter((file) => file.kind === "EVIDENCE" && file.status === "READY");
+  return (files ?? []).filter((file) => file.allowed.useAsEvidence);
 }
 
 /** The queue and the Finding the SMO/Tech Lead is on; a saved Finding leaves the queue and the next takes its place. */
