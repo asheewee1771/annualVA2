@@ -190,11 +190,14 @@ function SelectAllMatching({
   );
 }
 
-/** The page of Findings the chip shows, asked for again when a file is read or a Finding is entered by hand. */
+/**
+ * The page of Findings the chip shows, asked for again when a file is read, a Finding is entered by hand or the VA
+ * Submission's `allowed.edit` changes (each Finding's `allowed.delete` includes it).
+ */
 function useFindings(
   submissionId: string,
   files: readonly ReportFile[],
-  entered: number,
+  reread: number,
   filter: FindingFilter,
   page: number,
 ) {
@@ -205,12 +208,12 @@ function useFindings(
     .sort()
     .join(",");
   const load = useCallback(() => {
-    // `parsed` and `entered` are not arguments: they are why a new request is made when a file has been read into
-    // Findings or a Finding was entered by hand.
+    // `parsed` and `reread` are not arguments: they are why a new request is made when a file has been read into
+    // Findings, a Finding was entered by hand or the VA Submission's `allowed.edit` changed.
     void parsed;
-    void entered;
+    void reread;
     return fetchFindings(submissionId, filter, page, PAGE_SIZE);
-  }, [submissionId, filter, page, parsed, entered]);
+  }, [submissionId, filter, page, parsed, reread]);
   return useResource(load);
 }
 
@@ -301,14 +304,17 @@ function useClampedPage(data: Page<Finding> | undefined, page: number, setPage: 
 export function FindingsSection({
   submissionId,
   files,
-  entered,
+  reread,
   readiness,
   classification,
 }: {
   submissionId: string;
   files: readonly ReportFile[];
-  /** How many Findings were entered by hand on this screen: a new one is why the list is asked for again. */
-  entered: number;
+  /**
+   * Counts the reasons the screen has to ask for the list again: a Finding entered by hand on it, and a change in the VA
+   * Submission's `allowed.edit`.
+   */
+  reread: number;
   /** The screen's readiness, shared with the Declaration; asked for again here after each proposal. */
   readiness: Resource<Readiness>;
   classification: string;
@@ -319,7 +325,7 @@ export function FindingsSection({
   // Only this submission's files, as the Scan Report cards show.
   const ofThisSubmission = files.filter((file) => file.submissionId === submissionId);
   const filter = FILTERS[chip];
-  const findings = useFindings(submissionId, ofThisSubmission, entered, filter, page);
+  const findings = useFindings(submissionId, ofThisSubmission, reread, filter, page);
   const reload = () => {
     findings.reload();
     readiness.reload();

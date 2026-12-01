@@ -5,13 +5,14 @@ import { FINDINGS_PAGE_SIZE, FindingsList } from "../shared/FindingsList.tsx";
 import { ReviewForm } from "./ReviewForm.tsx";
 import { useReviewSession, type ReviewSession } from "./reviewSession.ts";
 
-/** A Finding's review, and Confirm and Dispute while the VA Submission takes reviews. */
+/** A Finding's review, and Confirm and Dispute where the Finding's `allowed.review` says so. */
 function FindingReviewCell({ finding, session }: { finding: Finding; session: ReviewSession }) {
   const proposal = finding.currentProposal;
   return (
     <>
       <FindingReview finding={finding} />
-      {session.reviewable && proposal ? (
+      {/* The Finding's key decides; `proposal` only narrows the type for the request (the key implies a current one). */}
+      {finding.allowed.review && proposal ? (
         <ReviewForm
           idPrefix={`review-${finding.id}`}
           subject={finding.identifier}
