@@ -61,7 +61,7 @@ class FileReadiness implements ReportFileReadiness {
             if (stillChecked(file.status())) {
                 scanning.add(named);
             }
-            if (file.status() != PipelineStatus.PARSED || file.supersededBy() != null) {
+            if (!file.parsedUnreplaced()) {
                 continue;
             }
             read.add(file.reportType());

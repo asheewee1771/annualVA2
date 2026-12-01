@@ -180,16 +180,18 @@ class StepGates {
      * never true without it.
      */
     Submissions.Allowed allowed(SubmissionStore.Row row) {
-        return new Submissions.Allowed(mayEdit(row), mayPass(SUBMITTING, row), mayPass(REVIEWING, row),
-                mayPass(ENDORSING, row));
+        return new Submissions.Allowed(mayEdit(row.systemId(), row.state()), mayPass(SUBMITTING, row),
+                mayPass(REVIEWING, row), mayPass(ENDORSING, row));
     }
 
     /**
      * Whether {@link Submissions#lockForEdit} and {@link Submissions#precheckEdit} would let the caller write: they are
-     * the System's SMO/Tech Lead, and the VA Submission is in a state it is prepared in ({@link #editable}).
+     * the System's SMO/Tech Lead, and the VA Submission is in a state it is prepared in ({@link #editable}). It is the
+     * {@code edit} key, for the VA Submission's own read ({@link #allowed}) and for a read of what hangs off it that
+     * needs no other key ({@link Submissions#mayEdit}).
      */
-    private boolean mayEdit(SubmissionStore.Row row) {
-        return guard.scope(Need.SUBMIT).contains(row.systemId()) && editable(row.state());
+    boolean mayEdit(UUID systemId, SubmissionState state) {
+        return guard.scope(Need.SUBMIT).contains(systemId) && editable(state);
     }
 
     /**

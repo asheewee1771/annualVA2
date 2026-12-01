@@ -151,7 +151,7 @@ public class Exemptions {
     private final SubmissionStore store;
     private final ExemptionStore exemptions;
     private final SubmitReadiness readiness;
-    private final ExemptionEvidence evidence;
+    private final EvidenceFiles evidence;
     private final CycleCalendar calendar;
     private final AccessGuard guard;
     private final CurrentUser user;
@@ -162,7 +162,7 @@ public class Exemptions {
     private final ApplicationEventPublisher events;
 
     Exemptions(Submissions submissions, StepGates gates, SubmissionStore store, ExemptionStore exemptions,
-            SubmitReadiness readiness, ExemptionEvidence evidence, CycleCalendar calendar, AccessGuard guard,
+            SubmitReadiness readiness, EvidenceFiles evidence, CycleCalendar calendar, AccessGuard guard,
             CurrentUser user, AuditActor actor, AuditLog audit, StepUp stepUp, Clock clock,
             ApplicationEventPublisher events) {
         this.events = events;

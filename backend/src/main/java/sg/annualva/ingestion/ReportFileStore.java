@@ -49,6 +49,12 @@ class ReportFileStore {
      * @param targetConfirmed the target the SMO/Tech Lead confirmed or corrected; null until they confirm it
      * @param supersededByLiveRescan whether a rescan that is not deleted supersedes this file; false for one never
      *     superseded, and for one whose rescan was deleted since (it stays superseded, ticket 60)
+     * @param parsedUnreplaced whether its Findings were read and no rescan has replaced it ({@code PARSED_UNREPLACED}):
+     *     the file a rescan may replace and whose scan date and target are confirmed
+     * @param hasActiveRescan whether it has an active rescan ({@code HAS_ACTIVE_RESCAN}). That rescan is on its way
+     *     through the checks only while the file is {@code parsedUnreplaced}; once it has replaced the file it is still
+     *     active. So the two are read together ({@link #replaceRefusal})
+     * @param deletable whether the SMO/Tech Lead's deletion would take it ({@code DELETABLE})
      */
     record Row(
             UUID id, UUID submissionId, UUID systemId, ReportType reportType, FileKind kind, String displayName,
@@ -57,7 +63,58 @@ class ReportFileStore {
             @Nullable String scanTicket, int scanAttempts, @Nullable Instant scanSubmittedAt, UUID uploadedBy,
             Instant uploadedAt, @Nullable Instant scanDateFromFile, @Nullable String targetFromFile,
             @Nullable UUID replacesId, @Nullable UUID supersededBy, @Nullable LocalDate scanDateConfirmed,
-            @Nullable String targetConfirmed, @Nullable Instant contentDisposedAt, boolean supersededByLiveRescan) {}
+            @Nullable String targetConfirmed, @Nullable Instant contentDisposedAt, boolean supersededByLiveRescan,
+            boolean parsedUnreplaced, boolean hasActiveRescan, boolean deletable) {
+
+        /**
+         * Why a rescan may not replace the file; empty when one may. The one rule the replace refuses by, before it
+         * quarantines the rescan's bytes, and {@code allowed.replace} reads (ADR 0062 item 2): a file whose Findings were
+         * not read, or that a rescan has replaced; then one that has a rescan on its way.
+         */
+        Optional<NoReplace> replaceRefusal() {
+            if (!parsedUnreplaced) {
+                return Optional.of(NoReplace.NOT_REPLACEABLE);
+            }
+            return hasActiveRescan ? Optional.of(NoReplace.RESCAN_ON_ITS_WAY) : Optional.empty();
+        }
+
+        /**
+         * Why a download of the file's content is refused; empty when it is served. The one rule the download refuses by
+         * and {@code allowed.download} reads (ADR 0062 item 2): a file that has not passed every stage there is for it, or
+         * whose clean copy was not kept, has nothing to serve; then one whose content an approved disposal deleted.
+         */
+        Optional<NoDownload> downloadRefusal() {
+            if (!status.viewable() || cleanKey == null) {
+                return Optional.of(NoDownload.NOT_ACCEPTED);
+            }
+            return contentDisposedAt == null ? Optional.empty() : Optional.of(NoDownload.DISPOSED);
+        }
+
+        /**
+         * Whether it can stand as evidence, an Exemption's or a Risk Accepted approval memo: a supporting evidence file
+         * that passed every stage there is for one (READY, ADR 0026). The one rule both requests refuse by
+         * ({@link ReadyEvidence}) and {@code allowed.useAsEvidence} reads (ADR 0062 item 2).
+         */
+        boolean readyEvidence() {
+            return kind == FileKind.EVIDENCE && status == PipelineStatus.READY;
+        }
+    }
+
+    /** Why a rescan may not replace a file. */
+    enum NoReplace {
+        /** Its Findings were not read, or a rescan has replaced it already. */
+        NOT_REPLACEABLE,
+        /** A rescan of it is on its way through the checks: the one a file may have at a time. */
+        RESCAN_ON_ITS_WAY
+    }
+
+    /** Why a file's content is not served. */
+    enum NoDownload {
+        /** It has not passed every stage (it is still checked, or was rejected): "not found", as its content is. */
+        NOT_ACCEPTED,
+        /** An approved disposal deleted its content; its record is kept (ticket 49). */
+        DISPOSED
+    }
 
     /** What a deletion of a report file came to. */
     enum Deletion {
@@ -100,12 +157,42 @@ class ReportFileStore {
     private static final String SUPERSEDED_BY_LIVE_RESCAN =
             "EXISTS (SELECT 1 FROM report_file_live r WHERE r.id = f.superseded_by)";
 
+    /**
+     * Whether the Findings of the file {@code f} were read and no rescan has replaced it: the one file a rescan may
+     * replace ({@code LOCK_REPLACEABLE}, {@code SUPERSEDE}) and whose scan date and target are confirmed
+     * ({@code CONFIRM}). Only a machine-readable file is ever PARSED (supporting evidence rests in READY, V13). One whose
+     * rescan was deleted since stays superseded (ticket 60), so it is neither replaced again nor confirmed.
+     */
+    private static final String PARSED_UNREPLACED = "(f.pipeline_status = 'PARSED' AND f.superseded_by IS NULL)";
+
+    /**
+     * Whether the file {@code f} has an active rescan (glossary): a live rescan of it that was not rejected, which is the
+     * one the index {@code report_file_one_live_rescan_idx} (V47) lets a file have. While the file is not superseded,
+     * that rescan is still on its way through the checks, and a second one is refused.
+     */
+    private static final String HAS_ACTIVE_RESCAN =
+            "EXISTS (SELECT 1 FROM report_file_live r WHERE r.replaces_id = f.id AND r.reject_code IS NULL)";
+
+    /**
+     * Whether the SMO/Tech Lead's deletion takes the file {@code f} (ticket 60): a machine-readable one that no live
+     * rescan supersedes: one never superseded, or one whose rescan was deleted since (the user's decision of 2026-11-22:
+     * it stays superseded, and can then go too). Supporting evidence is kept.
+     */
+    private static final String DELETABLE =
+            "(f.kind = 'MACHINE_READABLE' AND NOT " + SUPERSEDED_BY_LIVE_RESCAN + ")";
+
+    /**
+     * A file as a read gives it. The last three columns are rules a command's guarded statement refuses by, read by the
+     * same fragment for the file's Allowed Actions and for the command's early check (ADR 0062 item 2).
+     */
     private static final String COLUMNS =
             "SELECT f.id, f.submission_id, s.system_id, f.report_type, f.kind, f.display_name, f.size_bytes, "
             + "f.upload_sha256, f.detected_format, f.quarantine_key, f.clean_key, f.pipeline_status, f.reject_code, "
             + "f.scan_ticket, f.scan_attempts, f.scan_submitted_at, f.uploaded_by, f.uploaded_at, f.scan_date_from_file, "
             + "f.target_from_file, f.replaces_id, f.superseded_by, f.scan_date_confirmed, f.target_confirmed, "
-            + "f.content_disposed_at, " + SUPERSEDED_BY_LIVE_RESCAN + " AS superseded_by_live_rescan ";
+            + "f.content_disposed_at, " + SUPERSEDED_BY_LIVE_RESCAN + " AS superseded_by_live_rescan, "
+            + PARSED_UNREPLACED + " AS parsed_unreplaced, " + HAS_ACTIVE_RESCAN + " AS has_active_rescan, "
+            + DELETABLE + " AS deletable ";
 
     private static final String JOIN_SUBMISSION = "JOIN va_submission s ON s.id = f.submission_id ";
 
@@ -150,16 +237,16 @@ class ReportFileStore {
      * deleted), so this applies unless the SMO/Tech Lead deleted the file while its rescan was being checked.
      */
     private static final String SUPERSEDE =
-            "UPDATE report_file_live SET superseded_by = :rescan, superseded_at = :now, updated_at = :now "
-            + "WHERE id = :id AND pipeline_status = 'PARSED' AND superseded_by IS NULL";
+            "UPDATE report_file_live f SET superseded_by = :rescan, superseded_at = :now, updated_at = :now "
+            + "WHERE f.id = :id AND " + PARSED_UNREPLACED;
 
     /**
      * The scan date and target the SMO/Tech Lead confirmed, only on a live parsed file that no rescan has replaced: a file
      * that is being superseded waits for the settlement that supersedes it, and then is not changed.
      */
     private static final String CONFIRM =
-            "UPDATE report_file_live SET scan_date_confirmed = :scanDate, target_confirmed = :target, updated_at = :now "
-            + "WHERE id = :id AND submission_id = :submission AND pipeline_status = 'PARSED' AND superseded_by IS NULL";
+            "UPDATE report_file_live f SET scan_date_confirmed = :scanDate, target_confirmed = :target, "
+            + "updated_at = :now WHERE f.id = :id AND f.submission_id = :submission AND " + PARSED_UNREPLACED;
 
     /** The live files with the scanner; one deleted while it was there is left, and its verdict is never asked for. */
     private static final String IN_FLIGHT =
@@ -231,16 +318,15 @@ class ReportFileStore {
      */
     private static final String DELETE =
             "UPDATE report_file_live f SET deleted_at = :now, deleted_by = :by, updated_at = :now "
-            + "WHERE f.id = :id AND f.submission_id = :submission AND f.kind = 'MACHINE_READABLE' AND NOT "
-            + SUPERSEDED_BY_LIVE_RESCAN;
+            + "WHERE f.id = :id AND f.submission_id = :submission AND " + DELETABLE;
 
     /**
      * A file a rescan is about to be kept for, held until the transaction ends: whether it is still a live parsed file
      * that no rescan has superseded.
      */
     private static final String LOCK_REPLACEABLE =
-            "SELECT count(*) FROM (SELECT id FROM report_file_live WHERE id = :id AND pipeline_status = 'PARSED' "
-            + "AND superseded_by IS NULL FOR UPDATE) held";
+            "SELECT count(*) FROM (SELECT f.id FROM report_file_live f WHERE f.id = :id AND " + PARSED_UNREPLACED
+            + " FOR UPDATE) held";
 
     /**
      * A rescan whose replaced file was deleted while it was being checked settles as an ordinary upload, and no longer
@@ -456,7 +542,8 @@ class ReportFileStore {
                 instant(rs, "scan_date_from_file"), rs.getString("target_from_file"),
                 rs.getObject("replaces_id", UUID.class), rs.getObject("superseded_by", UUID.class),
                 rs.getObject("scan_date_confirmed", LocalDate.class), rs.getString("target_confirmed"),
-                instant(rs, "content_disposed_at"), rs.getBoolean("superseded_by_live_rescan"));
+                instant(rs, "content_disposed_at"), rs.getBoolean("superseded_by_live_rescan"),
+                rs.getBoolean("parsed_unreplaced"), rs.getBoolean("has_active_rescan"), rs.getBoolean("deletable"));
     }
 
 }

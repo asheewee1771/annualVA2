@@ -47,6 +47,7 @@ public class Findings {
 
     private final FindingStore store;
     private final Proposals proposals;
+    private final ReportFileDownloads downloads;
     private final Submissions submissions;
     private final AccessGuard guard;
     private final AuditActor actor;
@@ -54,10 +55,11 @@ public class Findings {
     private final CycleCalendar calendar;
     private final SubmitChecks checks;
 
-    Findings(FindingStore store, Proposals proposals, Submissions submissions, AccessGuard guard, AuditActor actor,
-            AuditLog audit, CycleCalendar calendar, SubmitChecks checks) {
+    Findings(FindingStore store, Proposals proposals, ReportFileDownloads downloads, Submissions submissions,
+            AccessGuard guard, AuditActor actor, AuditLog audit, CycleCalendar calendar, SubmitChecks checks) {
         this.store = store;
         this.proposals = proposals;
+        this.downloads = downloads;
         this.submissions = submissions;
         this.guard = guard;
         this.actor = actor;
@@ -80,7 +82,7 @@ public class Findings {
      */
     public record Rescan(
             UUID fileId, String name, @Nullable Instant scannedAt, Instant uploadedAt, UUID uploadedBy,
-            ProposalView.ReplacedFile replaced) {}
+            FindingView.SourceFile replaced) {}
 
     /**
      * Keeps what a parser read from one file. It must run in the transaction that records the file as parsed, so a file
@@ -210,7 +212,7 @@ public class Findings {
      * @return how many Findings were removed
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public int fileDeleted(Submissions.EditTarget target, ProposalView.ReplacedFile deletedFile, Instant uploadedAt) {
+    public int fileDeleted(Submissions.EditTarget target, FindingView.SourceFile deletedFile, Instant uploadedAt) {
         UUID submissionId = target.submissionId();
         store.serialiseSettlements(submissionId);
         List<UUID> touched = store.lockForSettlement(submissionId, List.of(), store.findingsOf(deletedFile.id()));
@@ -236,7 +238,8 @@ public class Findings {
     @Transactional
     public Page<FindingView> list(UUID submissionId, FindingFilter filter, int page, int size) {
         UUID systemId = submissions.systemOf(submissionId);
-        List<FindingStore.Row> rows = store.page(submissionId, filter, size, (long) page * size);
+        List<FindingStore.Row> rows =
+                store.page(submissionId, filter, size, (long) page * size, downloads.downloadable(submissionId));
         Map<UUID, List<FindingView.SourceFile>> sources = store.sources(rows.stream().map(FindingStore.Row::id).toList());
         List<FindingView> items = rows.stream().map(row -> FindingView.of(row, sources)).toList();
         audit.record(actor.attribute(AuditEvent.of(AuditAction.FINDINGS_VIEWED, AuditOutcome.SUCCESS))
@@ -316,8 +319,7 @@ public class Findings {
             // Located a moment ago in this VA Submission and never moved: it was removed since (ticket 60).
             throw new ResourceNotFoundException();
         }
-        return proposals.write(target.submissionId(), target.systemId(), one, fields, null, proposals.caller())
-                .getFirst();
+        return proposals.writeOwn(target, findingId, fields);
     }
 
     /**
@@ -329,7 +331,8 @@ public class Findings {
     public List<ProposalView> history(UUID findingId) {
         FindingStore.Located located = store.locate(findingId).orElseThrow(ResourceNotFoundException::new);
         submissions.systemOf(located.submissionId());
-        List<ProposalView> proposals = store.proposals(findingId);
+        List<ProposalView> proposals =
+                store.proposals(findingId, downloads.downloadable(located.submissionId()));
         audit.record(actor.attribute(AuditEvent.of(AuditAction.FINDING_PROPOSALS_VIEWED, AuditOutcome.SUCCESS))
                 .onSystem(located.systemId()).onSubmission(located.submissionId()).onFinding(findingId)
                 .with(DetailKey.COUNT, proposals.size()));
@@ -344,7 +347,7 @@ public class Findings {
     @Transactional
     public List<BatchSummary> batches(UUID submissionId) {
         UUID systemId = submissions.systemOf(submissionId);
-        List<BatchSummary> batches = store.batches(submissionId);
+        List<BatchSummary> batches = store.batches(submissionId, downloads.downloadable(submissionId));
         audit.record(actor.attribute(AuditEvent.of(AuditAction.BATCHES_VIEWED, AuditOutcome.SUCCESS))
                 .onSystem(systemId).onSubmission(submissionId).with(DetailKey.COUNT, batches.size()));
         return batches;
