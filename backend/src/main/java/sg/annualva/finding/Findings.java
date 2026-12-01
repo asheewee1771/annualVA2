@@ -233,17 +233,20 @@ public class Findings {
     /**
      * One page of the VA Submission's Findings that match the filter, for anyone who may see its System, the most severe
      * first. A VA Submission the caller may not see is "not found", the same as one that does not exist (ADR 0013). The
-     * total is the number of Findings that match, not of all of them.
+     * total is the number of Findings that match, not of all of them. Each Finding says what the caller may do to it
+     * ({@link FindingView.Allowed}), from the VA Submission's keys worked out once for the request
+     * ({@link Submissions#allowed}).
      */
     @Transactional
     public Page<FindingView> list(UUID submissionId, FindingFilter filter, int page, int size) {
-        UUID systemId = submissions.systemOf(submissionId);
+        Submissions.ReadTarget target = submissions.readTarget(submissionId);
+        Submissions.Allowed allowed = submissions.allowed(target);
         List<FindingStore.Row> rows =
                 store.page(submissionId, filter, size, (long) page * size, downloads.downloadable(submissionId));
         Map<UUID, List<FindingView.SourceFile>> sources = store.sources(rows.stream().map(FindingStore.Row::id).toList());
-        List<FindingView> items = rows.stream().map(row -> FindingView.of(row, sources)).toList();
+        List<FindingView> items = rows.stream().map(row -> FindingView.of(row, sources, allowed)).toList();
         audit.record(actor.attribute(AuditEvent.of(AuditAction.FINDINGS_VIEWED, AuditOutcome.SUCCESS))
-                .onSystem(systemId).onSubmission(submissionId).with(DetailKey.COUNT, items.size()));
+                .onSystem(target.systemId()).onSubmission(submissionId).with(DetailKey.COUNT, items.size()));
         return new Page<>(items, page, size, store.count(submissionId, filter));
     }
 
@@ -342,14 +345,16 @@ public class Findings {
     /**
      * The Bulk-set batches of a VA Submission with where their members stand (story 51), for anyone who may see its System.
      * Each carries what the SMO/Tech Lead wrote, so the read is audited for every role, with the count only. A VA
-     * Submission the caller may not see is "not found", the same as one that does not exist.
+     * Submission the caller may not see is "not found", the same as one that does not exist. Each batch says whether the
+     * caller may review it ({@link BatchSummary.Allowed}).
      */
     @Transactional
     public List<BatchSummary> batches(UUID submissionId) {
-        UUID systemId = submissions.systemOf(submissionId);
-        List<BatchSummary> batches = store.batches(submissionId, downloads.downloadable(submissionId));
+        Submissions.ReadTarget target = submissions.readTarget(submissionId);
+        List<BatchSummary> batches = store.batches(submissionId, downloads.downloadable(submissionId),
+                submissions.allowed(target).review());
         audit.record(actor.attribute(AuditEvent.of(AuditAction.BATCHES_VIEWED, AuditOutcome.SUCCESS))
-                .onSystem(systemId).onSubmission(submissionId).with(DetailKey.COUNT, batches.size()));
+                .onSystem(target.systemId()).onSubmission(submissionId).with(DetailKey.COUNT, batches.size()));
         return batches;
     }
 

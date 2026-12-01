@@ -297,10 +297,10 @@ export function FindingRow({
                 </option>
               ))}
             </select>
-            {finding.source === "MANUAL" && proposal === null ? (
-              <DeleteFinding finding={finding} onRefused={onProposed} onDeleted={onDeleted} />
-            ) : null}
           </Editable>
+          {finding.allowed.delete ? (
+            <DeleteFinding finding={finding} onRefused={onProposed} onDeleted={onDeleted} />
+          ) : null}
         </td>
       </tr>
       {chosen ? (

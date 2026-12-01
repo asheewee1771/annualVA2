@@ -105,7 +105,8 @@ function SubmissionHeading({ submission }: { submission: Resource<Submission> })
  * The Cyber Manager's review of one VA Submission (story 50): the not-applicable justifications, the Bulk-set batches with
  * their members grouped under them and Confirm batch or Dispute batch for each (story 51), and every other Finding, each
  * with what was proposed and Confirm or Dispute with a comment. Manually Entered Findings and not-applicable Scan Reports
- * are clearly marked (story 52). The controls show only while the server's `allowed.review` is true (ADR 0062);
+ * are clearly marked (story 52). The controls show only where the server's `allowed.review` is true (ADR 0062): the
+ * VA Submission's for the justification, the return and Finish review, each Finding's and each batch's own for theirs;
  * otherwise the screen says why there are none ({@link WhyNoReviewControls}). The server still decides every refusal,
  * and the screen shows its problem. Everything a person typed is shown as text. After a
  * return, the Changed since last review filter narrows the Findings to those proposed again since (story 56).
@@ -116,8 +117,9 @@ export function ReviewScreen({ submissionId, classification }: { submissionId: s
   const [refreshKey, setRefreshKey] = useState(0);
   const submission = useResource(loadSubmission, refreshKey);
   const reports = useResource(loadReports, refreshKey);
-  // Every review control, the return and Finish review included, shows only when the server says this person may review
-  // it now (ADR 0062).
+  // The controls that belong to no single record (the justification's, the return, Finish review) show only when the
+  // server says this person may review the VA Submission now; a Finding's and a batch's own `allowed.review` decide theirs
+  // (ADR 0062).
   const reviewable = submission.data?.allowed.review ?? false;
   const reviewed = useCallback(() => setRefreshKey((n) => n + 1), []);
   const [view, setView] = useState<FindingsView>("all");

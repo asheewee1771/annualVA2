@@ -212,17 +212,21 @@ export function SubmissionPrepareScreen({
   useEffect(() => {
     if (files.data && modes.data) reloadReadiness();
   }, [files.data, modes.data, reloadReadiness]);
-  // Counts the Findings entered by hand on this screen, so the Findings are asked for again after each.
-  const [entered, setEntered] = useState(0);
+  // Counts the reasons to ask for the Findings again that no other read of the screen carries: a Finding entered by hand
+  // on this screen, and a change in the VA Submission's `allowed.edit` (below).
+  const [reread, setReread] = useState(0);
   // The screen's one decision, the server's: whether this person may change the VA Submission now (ADR 0062).
   const editable = data?.allowed.edit ?? false;
-  // A file's Allowed Actions include the VA Submission's answer (ADR 0062 item 3): once that answer changes (a submit,
-  // say), the files are asked for again, so their controls follow it.
+  // A file's and a Finding's Allowed Actions include the VA Submission's answer (ADR 0062 item 3): once that answer
+  // changes (a submit, say), the files and the Findings are asked for again, so their controls follow it.
   const reloadFiles = files.reload;
   const lastEdit = useRef<boolean | undefined>(undefined);
   useEffect(() => {
     if (data === undefined) return;
-    if (lastEdit.current !== undefined && lastEdit.current !== data.allowed.edit) reloadFiles();
+    if (lastEdit.current !== undefined && lastEdit.current !== data.allowed.edit) {
+      reloadFiles();
+      setReread((count) => count + 1);
+    }
     lastEdit.current = data.allowed.edit;
   }, [data, reloadFiles]);
 
@@ -243,7 +247,7 @@ export function SubmissionPrepareScreen({
             modes={modes}
             classification={classification}
             onFindingEntered={() => {
-              setEntered((count) => count + 1);
+              setReread((count) => count + 1);
               reloadReadiness();
             }}
             onScanDateConfirmed={reloadReadiness}
@@ -251,7 +255,7 @@ export function SubmissionPrepareScreen({
           <FindingsSection
             submissionId={submissionId}
             files={files.data ?? []}
-            entered={entered}
+            reread={reread}
             readiness={readiness}
             classification={classification}
           />

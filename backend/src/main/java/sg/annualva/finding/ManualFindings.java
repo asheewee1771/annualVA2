@@ -86,7 +86,7 @@ public class ManualFindings {
                 .with(DetailKey.REPORT_TYPE, finding.reportType().name()));
         return new FindingView(id, target.systemId(), finding.reportType(), finding.key(), finding.identifier(),
                 finding.packageOrRule(), finding.severity(), false, null, 0, List.of(), null, null, FindingSource.MANUAL,
-                finding.title(), null);
+                finding.title(), null, FindingView.Allowed.justEntered());
     }
 
     /**
@@ -112,7 +112,7 @@ public class ManualFindings {
             // Located a moment ago in this VA Submission and never moved: it was deleted since.
             throw new ResourceNotFoundException();
         }
-        if (found.source() != FindingSource.MANUAL) {
+        if (!found.source().deletableByHand()) {
             throw refusedDeletion(target, findingId, "not-manually-entered", "not-manually-entered",
                     "Only a Finding entered by hand can be deleted. A Finding read from a report file goes when that "
                     + "file is deleted.");

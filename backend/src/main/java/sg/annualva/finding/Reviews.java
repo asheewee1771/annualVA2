@@ -112,12 +112,13 @@ public class Reviews {
         List<ReviewStore.Reviewed> decided = new ArrayList<>();
         List<BatchReviewView.LeftOut> leftOut = new ArrayList<>();
         for (ReviewStore.LockedMember member : store.lockBatch(target, batchId)) {
-            if (!member.batchProposal().equals(member.currentProposal())) {
-                leftOut.add(new BatchReviewView.LeftOut(member.findingId(), BatchReviewView.Why.PROPOSAL_CHANGED));
-            } else if (member.reviewState() != ReviewState.PENDING) {
-                leftOut.add(new BatchReviewView.LeftOut(member.findingId(), BatchReviewView.Why.REVIEWED));
-            } else {
+            // The members the batch list counts as awaiting review (a batch's allowed.review): one rule, marked by the SQL.
+            if (member.awaitingReview()) {
                 decided.add(new ReviewStore.Reviewed(member.findingId(), member.batchProposal()));
+            } else if (!member.stillInBatch()) {
+                leftOut.add(new BatchReviewView.LeftOut(member.findingId(), BatchReviewView.Why.PROPOSAL_CHANGED));
+            } else {
+                leftOut.add(new BatchReviewView.LeftOut(member.findingId(), BatchReviewView.Why.REVIEWED));
             }
         }
         if (decided.isEmpty()) {

@@ -66,6 +66,17 @@ export interface SourceFile {
 /** Where a Finding came from: read from a report file, or typed in by the SMO/Tech Lead (shown as Manually Entered). */
 export type FindingSource = "PARSED" | "MANUAL";
 
+/**
+ * What the signed-in person may do to a Finding now (ADR 0062): the screens offer their controls from this, never from the
+ * Finding's source or proposal.
+ */
+export interface FindingAllowed {
+  /** The Finding was entered by hand and never had a proposal, and the VA Submission takes changes. */
+  delete: boolean;
+  /** Confirm and Dispute: the VA Submission takes reviews from this person, and the Finding has a current proposal. */
+  review: boolean;
+}
+
 /** A Finding as the list reads it. Every text in it was read from a report or typed by a person: it is rendered only as text. */
 export interface Finding {
   id: string;
@@ -89,6 +100,7 @@ export interface Finding {
    * when its `proposalId` is the current proposal's id. Null until the first review.
    */
   latestReview: Review | null;
+  allowed: FindingAllowed;
 }
 
 /** What the Cyber Manager decides about a proposal or a not-applicable justification. */
@@ -247,6 +259,12 @@ export function proposeInBulk(
   });
 }
 
+/** What the signed-in person may do to a Bulk-set batch now (ADR 0062). */
+export interface BatchAllowed {
+  /** Confirm batch and Dispute batch: the VA Submission takes reviews from this person, and a member awaits review. */
+  review: boolean;
+}
+
 /**
  * A Bulk-set batch as the review screen lists it: what was proposed and where its members stand. A member is still in the
  * batch while its current proposal is the batch's; one proposed again since is reviewed on its own.
@@ -269,6 +287,7 @@ export interface BatchSummary {
   changedSince: number;
   /** Members still in the batch that were entered by hand: the batch is marked for closer review. */
   manuallyEntered: number;
+  allowed: BatchAllowed;
 }
 
 /** GET /api/submissions/{id}/batches: the Bulk-set batches of the VA Submission, in the order they were made. */

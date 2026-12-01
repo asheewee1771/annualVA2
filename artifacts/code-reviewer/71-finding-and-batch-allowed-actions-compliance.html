@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Code Review — 71-finding-and-batch-allowed-actions</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans">
+    <div class="sticky top-0 z-10 bg-white border-b border-slate-200 shadow-sm px-6 py-3 flex items-center gap-3 flex-wrap">
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">Overall PASS (warnings only), round 2</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">build WARN C0 H0 M0 L2 (final)</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">thermo-nuclear WARN C0 H0 M0 L5 (final)</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">code-review WARN C0 H0 M0 L4 (round 1 tree)</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">semgrep PASS C0 H0 M0 L0 (round 1 tree)</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">im8 WARN C0 H0 M0 L1 (round 1 tree)</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">react WARN C0 H0 M0 L1 (final)</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">springboot WARN C0 H0 M0 L2 (final)</span>
+      <span class="font-mono text-sm text-slate-500 ml-auto">worktree-agent-a0ccaaed793176d28</span>
+    </div>
+    <main class="max-w-5xl mx-auto px-6 py-10 space-y-6">
+
+      <div class="rounded-lg border border-slate-200 bg-white shadow-sm p-6 space-y-6">
+        <div>
+          <h1 class="text-2xl font-bold text-slate-900">Consolidated Code Review &amp; Compliance Report</h1>
+          <p class="text-sm text-slate-500 mt-1">Ticket 71, a Finding's and a Bulk-set batch's Allowed Actions (ADR 0062): the server-computed <span class="font-mono text-xs">allowed</span> object on every Finding (<span class="font-mono text-xs">delete</span>, <span class="font-mono text-xs">review</span>) and on every batch (<span class="font-mono text-xs">review</span>), each worked out by the SQL fragment or Java predicate its command refuses by (<span class="font-mono text-xs">FindingStore.REMOVABLE</span>, <span class="font-mono text-xs">STILL_IN_BATCH</span> / <span class="font-mono text-xs">AWAITING_REVIEW</span>, <span class="font-mono text-xs">FindingSource.deletableByHand()</span>); <span class="font-mono text-xs">Reviews.reviewBatch</span> decides from the SQL's mark; three browser copies of those rules removed; first callers of <span class="font-mono text-xs">Submissions.allowed(ReadTarget)</span>. <span class="font-semibold">Round 2</span>, after a correction pass. Base: HEAD ae8fdca, changes uncommitted (22 files, +611 / -94; <span class="font-mono text-xs">FindingAllowedTest</span> is 363 of those lines).</p>
+        </div>
+
+        <div class="rounded-md border border-sky-200 bg-sky-50 p-4 text-sm text-slate-700 space-y-2">
+          <p class="font-semibold text-slate-900">Round 2: which tree each check saw</p>
+          <p>This report describes the final tree, whole-tree fingerprint <span class="font-mono text-xs">3d21f0919262c39e72c16423262bc2ac386bbece</span> (sha1 of <span class="font-mono text-xs">git diff HEAD</span> in the ticket's worktree; this report is untracked and not in it). The aggregator recomputed it before writing this report and again after, and got the same value both times. Round 1 saw <span class="font-mono text-xs">26b2fea2b945593eb6b2507796cd9e868be0efdf</span> (16 files, +511 / -67). Under the approved fast mode, only four of the seven checks ran again.</p>
+          <table class="w-full text-sm text-left border border-slate-100 bg-white">
+            <tr class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50">
+              <th class="px-4 py-2">Check</th><th class="px-4 py-2">Tree it saw</th><th class="px-4 py-2">Artifact</th>
+            </tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 font-medium">build</td><td class="px-4 py-2">Final tree (ran again)</td><td class="px-4 py-2 font-mono text-xs">D:\tmp\t71\cr2\build.md</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 font-medium">thermo-nuclear</td><td class="px-4 py-2">Final tree (ran again)</td><td class="px-4 py-2 font-mono text-xs">D:\tmp\t71\cr2\thermo-nuclear.md</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 font-medium">react</td><td class="px-4 py-2">Final tree (ran again)</td><td class="px-4 py-2 font-mono text-xs">D:\tmp\t71\cr2\react.md</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 font-medium">springboot</td><td class="px-4 py-2">Final tree (ran again)</td><td class="px-4 py-2 font-mono text-xs">D:\tmp\t71\cr2\springboot.md</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 font-medium">code-review</td><td class="px-4 py-2 text-amber-700">Round 1 tree (carried unchanged; byte-identical copy of the round 1 artifact)</td><td class="px-4 py-2 font-mono text-xs">D:\tmp\t71\cr2\code-review.md</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 font-medium">semgrep</td><td class="px-4 py-2 text-amber-700">Round 1 tree (carried unchanged; byte-identical copy)</td><td class="px-4 py-2 font-mono text-xs">D:\tmp\t71\cr2\semgrep.md</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 font-medium">im8</td><td class="px-4 py-2 text-amber-700">Round 1 tree (carried unchanged; byte-identical copy)</td><td class="px-4 py-2 font-mono text-xs">D:\tmp\t71\cr2\im8.md</td></tr>
+          </table>
+          <p><span class="font-medium">What the correction pass changed that the three carried checks did not see:</span> <span class="font-mono text-xs">FindingView.java</span> (<span class="font-mono text-xs">Allowed.of(Submissions.Allowed, FindingStore.Row)</span> and <span class="font-mono text-xs">Allowed.justEntered()</span>), <span class="font-mono text-xs">ManualFindings.java</span>, <span class="font-mono text-xs">FindingStore.java</span> (<span class="font-mono text-xs">STILL_IN_BATCH</span> now <span class="font-mono text-xs">IS NOT DISTINCT FROM</span>; <span class="font-mono text-xs">Row.proposed()</span>), <span class="font-mono text-xs">Submissions.java</span> (Javadoc), <span class="font-mono text-xs">FindingAllowedTest.java</span> (one new test, one new assertion pair), seven front-end files (<span class="font-mono text-xs">SubmissionPrepareScreen.tsx</span>, <span class="font-mono text-xs">FindingsSection.tsx</span>, <span class="font-mono text-xs">FindingRow.tsx</span>, <span class="font-mono text-xs">api/findings.ts</span>, plus comment edits in <span class="font-mono text-xs">ReviewScreen.tsx</span>, <span class="font-mono text-xs">reviewSession.ts</span>, <span class="font-mono text-xs">ConfirmDelete.tsx</span> and <span class="font-mono text-xs">ReviewFindingsList.tsx</span>), and the README and ADR 0062 wording. The four checks that ran on the final tree read all of this. Semgrep in particular never scanned six of the 22 files (the two prepare-screen files, <span class="font-mono text-xs">ReviewScreen.tsx</span>, <span class="font-mono text-xs">reviewSession.ts</span>, <span class="font-mono text-xs">ConfirmDelete.tsx</span>, <span class="font-mono text-xs">Submissions.java</span>), and its counts below are for round 1's 16 files.</p>
+          <p><span class="font-medium">Build check, back-end run:</span> reused, not rerun (approved fast mode). The saved log <span class="font-mono text-xs">D:\tmp\t71\verify.log</span> is the correction pass's own fresh full <span class="font-mono text-xs">./mvnw -B -ntp clean verify</span> (25:33 min, finished 2026-12-01T20:29:42+08:00), started after the last back-end edit. The build check recomputed the three saved fingerprints (whole tree, tree outside <span class="font-mono text-xs">frontend/</span>, <span class="font-mono text-xs">backend/</span>), all equal. BUILD SUCCESS, 1,468 tests, 0 failures, 0 errors, 1 skipped, JaCoCo line 97.99 % (8326/8497), branch 91.90 % (2802/3049), coverage checks met, ArchUnit 19 run, 0 failed. Run fresh on the final tree: <span class="font-mono text-xs">npm run check</span> (exit 0) and the architecture-document check (current).</p>
+          <p><span class="font-medium">Could not run or could not see:</span> no check reported that it could not run or could not see part of the change. Semgrep's carried note stands: one generated architecture document and one wrapper script are parsed only in part, neither in this change. Community rules only.</p>
+          <p>Artifacts: <span class="font-mono text-xs">D:\tmp\t71\cr2\</span> (one per check). Round 1's: <span class="font-mono text-xs">D:\tmp\t71\cr1\</span>.</p>
+        </div>
+
+        <div>
+          <h2 class="text-xl font-bold text-slate-900">Executive Summary</h2>
+          <p class="text-xs text-slate-500 mt-1">Overall compliance evaluation status across all active checks.</p>
+        </div>
+        <p class="text-sm text-slate-700">Overall <span class="font-semibold">PASS</span>. No check reports a Critical, High or Medium finding. There are fifteen open Low entries (several overlap) and six of the seven checks map to WARN (Low only), semgrep to PASS. Round 1's three Mediums are closed. Two code-review items are informational and are not counted. The Low entries that overlap:</p>
+        <ul class="list-disc pl-5 text-sm text-slate-700 space-y-1">
+          <li><span class="font-mono text-xs">FindingStore.Row.proposed()</span> reads as "ever proposed" beside <span class="font-mono text-xs">removable</span> but means "has a current proposal" (thermo-nuclear F-08, springboot R2-2). Rename to <span class="font-mono text-xs">hasCurrentProposal()</span>.</li>
+          <li>The withdrawn-proposal state is set by one SQL statement typed twice, and in one test where an API route exists (thermo-nuclear F-11, springboot R2-1).</li>
+          <li>The batch member's standing is two booleans and an implicit <span class="font-mono text-xs">else</span> (thermo-nuclear F-09), and <span class="font-mono text-xs">FindingStore.batches</span> takes a caller's permission as a bare boolean (F-10).</li>
+          <li>Carried from round 1 (round 1 tree), several now closed by the correction pass: see the history section.</li>
+        </ul>
+
+        <table class="w-full text-sm text-left border border-slate-100">
+          <tr class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50">
+            <th class="px-4 py-2">Check</th><th class="px-4 py-2">Tree</th><th class="px-4 py-2">Status</th><th class="px-4 py-2">Counts</th><th class="px-4 py-2">Summary</th>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 font-medium">build</td><td class="px-4 py-2">final</td><td class="px-4 py-2">WARN</td><td class="px-4 py-2">C0 H0 M0 L2</td>
+            <td class="px-4 py-2">Back-end verify reused from the correction pass's saved run, fingerprints and file times corroborated: BUILD SUCCESS, 1,468 tests, 0 failures, 0 errors, 1 skipped; line 97.99 %, branch 91.90 %. Front-end <span class="font-mono text-xs">npm run check</span> exit 0, run fresh on the final tree. Two informational Low notes carried from round 1. Reviewer reported PASS; Low-only maps to WARN.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 font-medium">thermo-nuclear</td><td class="px-4 py-2">final</td><td class="px-4 py-2">WARN</td><td class="px-4 py-2">C0 H0 M0 L5</td>
+            <td class="px-4 py-2">Both round 1 Mediums (F-01, F-02) closed; F-03 and F-05 left on purpose and acceptable; F-04 mostly closed; F-06 closed. Five new Low, all optional (F-07 to F-11). Reviewer verdict PASS.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 font-medium">code-review</td><td class="px-4 py-2 text-amber-700">round 1</td><td class="px-4 py-2">WARN</td><td class="px-4 py-2">C0 H0 M0 L4</td>
+            <td class="px-4 py-2">Carried unchanged. Standards three Low (S1 to S3), Spec one Low (P1) and two informational notes (not counted). The final-tree checks and the aggregator's reading of the README and ADR show S1 and P1 are since fixed, S2 left on purpose, S3 still cosmetic. Reviewer reported PASS; Low-only maps to WARN.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 font-medium">semgrep</td><td class="px-4 py-2 text-amber-700">round 1</td><td class="px-4 py-2">PASS</td><td class="px-4 py-2">C0 H0 M0 L0</td>
+            <td class="px-4 py-2">Carried unchanged. Zero findings in the 16 files the ticket had changed in round 1. Not counted: 65 results in files outside the change (2 High, 7 Medium, 56 Low), identical to ticket 70 round 2; none in a file this ticket touches. Six of the 22 final-tree files were never scanned.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 font-medium">im8</td><td class="px-4 py-2 text-amber-700">round 1</td><td class="px-4 py-2">WARN</td><td class="px-4 py-2">C0 H0 M0 L1</td>
+            <td class="px-4 py-2">Carried unchanged. Ten controls PASS; no controller, security configuration or migration in the diff. One Low hardening note (<span class="font-mono text-xs">Submissions.allowed(ReadTarget)</span> Javadoc), which the correction pass's Javadoc addresses (judged accurate by springboot, not re-run by im8). Four manual-review items.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 font-medium">react</td><td class="px-4 py-2">final</td><td class="px-4 py-2">WARN</td><td class="px-4 py-2">C0 H0 M0 L1</td>
+            <td class="px-4 py-2">Round 1 R1 (Medium), R2 and R3 closed. The new re-read after <span class="font-mono text-xs">allowed.edit</span> flips was checked for double fetch, stale closure, polling race, loops and unmounting; none found. One new Low (R4, a doc block). Reviewer verdict PASS.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 font-medium">springboot</td><td class="px-4 py-2">final</td><td class="px-4 py-2">WARN</td><td class="px-4 py-2">C0 H0 M0 L2</td>
+            <td class="px-4 py-2">All seven Spring skills run (Spring Batch not applicable). The <span class="font-mono text-xs">IS NOT DISTINCT FROM</span> change expanded by hand and shown equivalent for every case, including the withdrawn member; locks and indexes unchanged. Two new Low (R2-1, R2-2). Round 1 F1, F2, F5 closed; F3 and F4 left on purpose. Reviewer verdict PASS.</td>
+          </tr>
+        </table>
+
+        <div class="space-y-3 pt-3 border-t border-slate-100">
+          <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide">High-Priority Issues</h3>
+          <p class="text-sm text-slate-600">None. No Critical, High or Medium finding is open in round 2. The Low findings most likely to matter later:</p>
+          <ul class="list-disc pl-5 text-sm text-slate-600 space-y-1">
+            <li><span class="text-slate-500 font-medium">Low</span>, thermo-nuclear F-10: <span class="font-mono text-xs">backend/src/main/java/sg/annualva/finding/FindingStore.java</span> line 647 and <span class="font-mono text-xs">Findings.java</span> lines 353-355. <span class="font-mono text-xs">FindingStore.batches(..., boolean mayReview)</span> takes an authorisation fact into the data layer only to finish <span class="font-mono text-xs">BatchSummary.Allowed.of</span>; the Finding path keeps the store free of it. Have the store return counts and the service add the key.</li>
+            <li><span class="text-slate-500 font-medium">Low</span>, thermo-nuclear F-08 and springboot R2-2: <span class="font-mono text-xs">FindingStore.java</span> line 41 (use at <span class="font-mono text-xs">FindingView.java</span> line 70). <span class="font-mono text-xs">Row.proposed()</span> is "has a current proposal", not the history fact <span class="font-mono text-xs">removable</span> holds; a withdrawn Finding is neither. Rename to <span class="font-mono text-xs">hasCurrentProposal()</span>.</li>
+            <li><span class="text-slate-500 font-medium">Low</span>, thermo-nuclear F-09: <span class="font-mono text-xs">ReviewStore.java</span> line 40 and <span class="font-mono text-xs">Reviews.java</span> lines 116-122. <span class="font-mono text-xs">LockedMember(stillInBatch, awaitingReview)</span> can hold an impossible pair and the last <span class="font-mono text-xs">else</span> means <span class="font-mono text-xs">REVIEWED</span> only by default; if <span class="font-mono text-xs">AWAITING_REVIEW</span> ever gains a condition, a member could be reported <span class="font-mono text-xs">REVIEWED</span> wrongly. Have <span class="font-mono text-xs">LOCK_BATCH</span> select one standing.</li>
+          </ul>
+        </div>
+
+        <div class="space-y-3 pt-3 border-t border-slate-100">
+          <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide">History</h3>
+          <p class="text-sm text-slate-600"><span class="font-medium">Round 1</span> (tree <span class="font-mono text-xs">26b2fea2...</span>, all seven checks on one tree) was PASS with three Medium entries: thermo-nuclear F-01 (<span class="font-mono text-xs">ManualFindings.enter</span> passed five literals to the key factory) and F-02 (<span class="font-mono text-xs">Allowed.of</span> took unpacked positional booleans), and react R1 (Delete stayed enabled after Submit on an already-loaded Findings page). A correction pass fixed them and then ran a fresh full back-end build: 1,468 tests (one more than round 1's 1,467), 0 failures, line 97.99 %, branch 91.90 %, unchanged coverage figures.</p>
+          <table class="w-full text-sm text-left border border-slate-100">
+            <tr class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50">
+              <th class="px-4 py-2">Round 1 finding</th><th class="px-4 py-2">Round 2 disposition</th><th class="px-4 py-2">Confirmed by</th>
+            </tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2">thermo-nuclear F-01 (Medium)</td><td class="px-4 py-2">Closed. <span class="font-mono text-xs">Allowed.justEntered()</span>, and <span class="font-mono text-xs">FindingAllowedTest</span> asserts the entry's keys equal the list's in Draft and in Returned for Rework.</td><td class="px-4 py-2">thermo-nuclear, springboot</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2">thermo-nuclear F-02 (Medium)</td><td class="px-4 py-2">Closed. <span class="font-mono text-xs">Allowed.of(Submissions.Allowed, FindingStore.Row)</span>; the swap hazard is gone.</td><td class="px-4 py-2">thermo-nuclear, springboot</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2">react R1 (Medium)</td><td class="px-4 py-2">Closed. The <span class="font-mono text-xs">lastEdit</span> effect reloads files and bumps <span class="font-mono text-xs">reread</span> when <span class="font-mono text-xs">allowed.edit</span> flips; the Findings list reads again and <span class="font-mono text-xs">allowed.delete</span> follows.</td><td class="px-4 py-2">react (also thermo-nuclear)</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2">thermo-nuclear F-03, code-review S2, springboot F3 (Low)</td><td class="px-4 py-2">Left on purpose; both final-tree reviewers judge it acceptable (one extra read, short-circuited by the ownership check).</td><td class="px-4 py-2">thermo-nuclear, springboot</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2">thermo-nuclear F-04, springboot F1 (Low)</td><td class="px-4 py-2">Closed. <span class="font-mono text-xs">STILL_IN_BATCH</span> is two-valued, <span class="font-mono text-xs">changed_since</span> is its complement, and a Seam 1 test pins the withdrawn member. Residue is F-09.</td><td class="px-4 py-2">thermo-nuclear, springboot</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2">thermo-nuclear F-05, code-review P2 (Low, info)</td><td class="px-4 py-2">Left on purpose; a key cannot know the proposal id a request names.</td><td class="px-4 py-2">thermo-nuclear</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2">thermo-nuclear F-06, react R2 and R3 (Low)</td><td class="px-4 py-2">Closed (a comment on <span class="font-mono text-xs">proposal</span>; comments reworded; exported <span class="font-mono text-xs">BatchAllowed</span>). R4 is a new, smaller comment point.</td><td class="px-4 py-2">thermo-nuclear, react</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2">springboot F2, code-review S1 (Low)</td><td class="px-4 py-2">Closed with F-01 and F-02.</td><td class="px-4 py-2">springboot, thermo-nuclear</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2">springboot F4 (Low)</td><td class="px-4 py-2">Left on purpose. The shared fragments are all compile-time constants, so no class-initialisation hazard; keep them literal.</td><td class="px-4 py-2">springboot</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2">springboot F5, code-review S3 (Low)</td><td class="px-4 py-2">F5 closed (<span class="font-mono text-xs">REMOVE_UNPROPOSED</span> Javadoc restored); the <span class="font-mono text-xs">queued</span> helper still sits between tests, cosmetic.</td><td class="px-4 py-2">springboot</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2">code-review P1 (Low)</td><td class="px-4 py-2">Reworded in README and ADR 0062 ("once the VA Submission takes the review ... exactly when no member awaits it"). Read by the aggregator; no check that ran after the pass reports on it. The carried count stays 4.</td><td class="px-4 py-2">aggregator's reading only</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2">im8 finding 1 (Low, carried from ticket 70)</td><td class="px-4 py-2">The Javadoc on <span class="font-mono text-xs">Submissions.allowed</span> and <span class="font-mono text-xs">mayEdit</span> now says the target must come from <span class="font-mono text-xs">readTarget</span> or <span class="font-mono text-xs">precheckEdit</span>; springboot judges it accurate. im8 did not run again, so its count stays 1.</td><td class="px-4 py-2">springboot, thermo-nuclear</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2">build 1 and 2 (Low, informational)</td><td class="px-4 py-2">Unchanged, not ticket 71's: a standing dev-data skip and fallow refactoring targets, none in the diff.</td><td class="px-4 py-2">build</td></tr>
+          </table>
+        </div>
+
+        <div class="space-y-3 pt-3 border-t border-slate-100">
+          <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Manual-review items (im8, addressed to a person; carried from round 1)</h3>
+          <ul class="list-disc pl-5 text-sm text-slate-600 space-y-1">
+            <li>ac-1 / as-7 (carried from ticket 70, wider here): confirm with the business owner that showing <span class="font-mono text-xs">allowed</span> (booleans only) to every role that may view a System, on every Finding and batch the list returns, is acceptable.</li>
+            <li>ac-1 (carried): in the SIT walk, leave a Cyber Manager's review screen open while the VA Submission is returned, and an SMO's prepare screen while it is submitted in another tab; confirm Confirm, Dispute, Confirm batch, Dispute batch and Delete get the server's refusal and the screen recovers once it reads again. (React notes this tab's submission is not polled, so the Findings re-read follows the first thing that re-reads the submission.)</li>
+            <li>as-7 / ac-1 (standing, for tickets 72 and 73): any further caller of <span class="font-mono text-xs">Submissions.allowed(ReadTarget)</span> or <span class="font-mono text-xs">mayEdit(ReadTarget)</span> must pass a target from <span class="font-mono text-xs">readTarget</span> or <span class="font-mono text-xs">precheckEdit</span>.</li>
+            <li>lm-4 / concurrency (optional): no test races a batch review against a proposal that moves a member; a SIT check that a batch review that waited on a concurrent proposal reports that member as <span class="font-mono text-xs">PROPOSAL_CHANGED</span> would confirm it on the real database.</li>
+          </ul>
+        </div>
+      </div>
+
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">build <span class="text-xs text-slate-400 font-normal">(final tree)</span></span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN C0 H0 M0 L2</span>
+        </summary>
+        <div class="px-5 pb-4 text-sm text-slate-600 space-y-2">
+          <p>Back end reused from the correction pass's saved full run (fingerprints match; no <span class="font-mono text-xs">backend/src</span> or <span class="font-mono text-xs">pom.xml</span> file newer than the run's start; the log is byte-identical to the gate-1 log, exit 0): BUILD SUCCESS, 1,468 tests, 0 failures, 0 errors, 1 skipped; JaCoCo line 97.99 % (8326/8497), branch 91.90 % (2802/3049), thresholds 80 %; ArchUnit 19 run, 0 failed. <span class="font-mono text-xs">AuditCompletenessTest</span> input <span class="font-mono text-xs">frontend/src/api/audit.ts</span> is not in the diff. Front end run fresh on the final tree, exit 0: Prettier, <span class="font-mono text-xs">tsc -b</span>, <span class="font-mono text-xs">vite build</span> (128 modules), no raw HTML, dependency-cruiser (no violations), fallow dead-code (none), fallow health (0 above threshold, maintainability 91.1). Architecture document current. The skill's vitest step is not applicable by convention. Worktree untouched.</p>
+        </div>
+        <table class="w-full text-sm border-t border-slate-100">
+          <tr><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Severity</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">File</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Line</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Description</th></tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/test/java/sg/annualva/devlocal/DevDataSampleTest.java</td><td class="px-4 py-2">n/a</td>
+            <td class="px-4 py-2">Build 1 (informational, carried): the one skipped test is a dev-data regeneration helper gated by a system property; unrelated to ticket 71 and a standing skip.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/shell/Shell.tsx, frontend/src/api/problem.ts, frontend/src/components/ErrorPanel.tsx</td><td class="px-4 py-2">n/a</td>
+            <td class="px-4 py-2">Build 2 (informational, carried): fallow health lists these as refactoring targets, plus churn hotspots. None is touched by this diff and none breaches a threshold.</td>
+          </tr>
+        </table>
+      </details>
+
+      <details open class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">thermo-nuclear <span class="text-xs text-slate-400 font-normal">(final tree)</span></span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN C0 H0 M0 L5</span>
+        </summary>
+        <div class="px-5 pb-4 text-sm text-slate-600 space-y-2">
+          <p>The two real rules are written once and used twice (<span class="font-mono text-xs">REMOVABLE</span>; <span class="font-mono text-xs">STILL_IN_BATCH</span> / <span class="font-mono text-xs">AWAITING_REVIEW</span>); no file near 1,000 lines (<span class="font-mono text-xs">FindingStore</span> 676, <span class="font-mono text-xs">FindingView</span> 96); no write path runs a view-only read. Round 1: F-01 and F-02 (Medium) closed, F-03 and F-05 left on purpose and acceptable, F-04 mostly closed (residue is F-09), F-06 closed. Front end: <span class="font-mono text-xs">reread</span> is a fair rename, no path leaves Delete stale, nothing reads <span class="font-mono text-xs">source</span>, <span class="font-mono text-xs">currentProposal</span> or <span class="font-mono text-xs">awaitingReview</span> to decide an action. Reviewer verdict PASS; if only one Low is taken, take F-10 and F-08.</p>
+        </div>
+        <table class="w-full text-sm border-t border-slate-100">
+          <tr><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Severity</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">File</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Line</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Description</th></tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/finding/FindingView.java; ManualFindings.java</td><td class="px-4 py-2">80; 89</td>
+            <td class="px-4 py-2">F-07: judging <span class="font-mono text-xs">Allowed.justEntered()</span>, the derived constant: acceptable, and the right call over a re-read on a write path; the three steps are in its Javadoc and the test pins equality with the list in both editable states. Residue: "an editable VA Submission is never In Review" is a fact about <span class="font-mono text-xs">StepGates.editable</span> that nothing in code ties; an optional one-line pointer in that Javadoc would cost nothing.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/finding/FindingStore.java; FindingView.java</td><td class="px-4 py-2">41; 70</td>
+            <td class="px-4 py-2">F-08: <span class="font-mono text-xs">Row.proposed()</span> reads as the history fact <span class="font-mono text-xs">removable</span> holds but means "has a current proposal"; on a Finding whose proposal was withdrawn both are false. Rename to <span class="font-mono text-xs">hasCurrentProposal()</span>. Same as springboot R2-2.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/finding/ReviewStore.java; Reviews.java</td><td class="px-4 py-2">40; 116-122</td>
+            <td class="px-4 py-2">F-09: the batch member's standing is still two booleans and an implicit <span class="font-mono text-xs">else</span>; the pair can represent an impossible state and the last branch means <span class="font-mono text-xs">REVIEWED</span> by default. Have <span class="font-mono text-xs">LOCK_BATCH</span> select one standing (or map to <span class="font-mono text-xs">BatchReviewView.Why</span>) so the loop is a three-way switch. The current form is correct and tested.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/finding/FindingStore.java; Findings.java</td><td class="px-4 py-2">647; 353-355</td>
+            <td class="px-4 py-2">F-10: <span class="font-mono text-xs">FindingStore.batches</span> takes a caller's permission as a bare boolean (<span class="font-mono text-xs">mayReview</span>) only to finish <span class="font-mono text-xs">BatchSummary.Allowed.of</span>; the Finding path keeps the store free of it. Have the store return the counts and <span class="font-mono text-xs">Findings.batches</span> add the key.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/test/java/sg/annualva/ingestion/FindingAllowedTest.java</td><td class="px-4 py-2">128; 345</td>
+            <td class="px-4 py-2">F-11: the two-line "withdraw a proposal" <span class="font-mono text-xs">UPDATE</span> is typed twice. Extract a private <span class="font-mono text-xs">withdrawProposal(String findingId)</span>, with the why-it-is-arranged comment once. Optional.</td>
+          </tr>
+        </table>
+      </details>
+
+      <details open class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">code-review <span class="text-xs text-amber-700 font-normal">(round 1 tree, carried)</span></span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN C0 H0 M0 L4</span>
+        </summary>
+        <div class="px-5 pb-4 text-sm text-slate-600 space-y-2">
+          <p>Carried unchanged from round 1: this check read the round 1 tree (<span class="font-mono text-xs">26b2fea2...</span>), not the final one. Found sound then: no behaviour change in <span class="font-mono text-xs">Reviews.reviewBatch</span>; <span class="font-mono text-xs">REMOVE_UNPROPOSED</span> and <span class="font-mono text-xs">removable</span> embed one fragment; the Finding <span class="font-mono text-xs">review</span> key is the half of the rule a key can know; the latent-drift case is pinned honestly; every ticket acceptance point met; the ADR correction states what was built. Spec items P2 and P3 are informational and not counted. Since then: S1 is closed (F-01 and F-02 closed by the final-tree checks), S2 left on purpose, S3 still cosmetic, P1's sentence reworded in README and ADR 0062 (read by the aggregator, not re-reviewed).</p>
+        </div>
+        <table class="w-full text-sm border-t border-slate-100">
+          <tr><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Severity</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">File</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Line</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Description</th></tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/finding/FindingView.java; ManualFindings.java</td><td class="px-4 py-2">round 1: 64-66; 88-92</td>
+            <td class="px-4 py-2">S1 (standards, round 1 tree; since closed): boolean-trap factory and literal arguments at the hand entry. Replaced by <span class="font-mono text-xs">Allowed.of(Submissions.Allowed, Row)</span> and <span class="font-mono text-xs">Allowed.justEntered()</span>.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/finding/Findings.java</td><td class="px-4 py-2">round 1: 243, 355</td>
+            <td class="px-4 py-2">S2 (standards): the list and batch reads compute <span class="font-mono text-xs">submit</span> and <span class="font-mono text-xs">endorse</span> keys they never use. Left on purpose; both final-tree reviewers judge it acceptable.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/test/java/sg/annualva/ingestion/FindingAllowedTest.java</td><td class="px-4 py-2">round 1: 215-224</td>
+            <td class="px-4 py-2">S3 (test style): the helper <span class="font-mono text-xs">queued</span> sits between two <span class="font-mono text-xs">@Test</span> methods while the other helpers are grouped at the top. Still cosmetic.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">README.md; docs/adr/0062-... (2026-12-01 correction)</td><td class="px-4 py-2">ticket 71 bullet; correction</td>
+            <td class="px-4 py-2">P1 (spec, round 1 tree; wording since changed): "exactly when its key is false" over-claimed, since the key is also false when the VA Submission's <span class="font-mono text-xs">review</span> is false. Both texts now say it holds once the VA Submission takes the review.</td>
+          </tr>
+        </table>
+      </details>
+
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">semgrep <span class="text-xs text-amber-700 font-normal">(round 1 tree, carried)</span></span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">PASS C0 H0 M0 L0</span>
+        </summary>
+        <div class="px-5 pb-4 text-sm text-slate-600 space-y-2">
+          <p>Carried unchanged: Semgrep 1.182.1, Community rules <span class="font-mono text-xs">p/security-audit</span> and <span class="font-mono text-xs">p/default</span>. Run 1: whole codebase, 814 files. Run 2: the 16 files changed in round 1 named explicitly (Semgrep's default ignore skips test folders, so the new test class is only covered by run 2); all scanned, no parse error. No <span class="font-mono text-xs">nosemgrep</span> in any changed file. The final tree has 22 changed files; the six added by the correction pass were not scanned (the two prepare-screen files, <span class="font-mono text-xs">ReviewScreen.tsx</span>, <span class="font-mono text-xs">reviewSession.ts</span>, <span class="font-mono text-xs">ConfirmDelete.tsx</span>, <span class="font-mono text-xs">Submissions.java</span>), and the files edited by the pass were not scanned in their final form.</p>
+          <p><span class="font-medium text-slate-900">Counted (the ticket's changed files):</span> zero findings in both runs, including pre-existing code made worse by the ticket.</p>
+          <p><span class="font-medium text-slate-900">Not counted (results in files the ticket does not touch):</span> 65 results, 2 High, 7 Medium, 56 Low, identical to ticket 70 round 2; they sit in end-to-end test tooling and fixtures, one local dev script, and generated review reports. They do not block under the skill's rule.</p>
+          <p>Limits: Community rules only (no cross-file Pro analysis); one generated architecture document and one wrapper script were parsed only in part, neither in this change.</p>
+        </div>
+        <table class="w-full text-sm border-t border-slate-100">
+          <tr><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Severity</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">File</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Line</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Description</th></tr>
+          <tr class="border-t border-slate-100"><td colspan="4" class="px-4 py-3 text-slate-400 text-center">No findings</td></tr>
+        </table>
+      </details>
+
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">im8 <span class="text-xs text-amber-700 font-normal">(round 1 tree, carried)</span></span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN C0 H0 M0 L1</span>
+        </summary>
+        <div class="px-5 pb-4 text-sm text-slate-600 space-y-2">
+          <p>Carried unchanged; reviewer verdict PASS on the round 1 tree. No controller, <span class="font-mono text-xs">@PreAuthorize</span>, security configuration, migration, <span class="font-mono text-xs">pom.xml</span> or <span class="font-mono text-xs">package.json</span> in the diff; each key is a conjunction narrower than the VA Submission's role-and-state key, so the keys cannot widen a read; the commands still decide. <span class="font-mono text-xs">reviewBatch</span> keeps the same partition, order of refusal, reasons, locking and audit entries. No log statement or audit detail added; no report text in logs, audit or error bodies; no raw HTML. On the final tree, springboot's security and logging skills found nothing new and no security configuration changed. The manual-review items are in the summary above.</p>
+        </div>
+        <table class="w-full text-sm border-t border-slate-100">
+          <tr><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Severity</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">File</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Line</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Description</th></tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/Submissions.java</td><td class="px-4 py-2">round 1: 123-128, 466-476</td>
+            <td class="px-4 py-2">im8 1 (ac-1 / as-7, hardening, carried from ticket 70; round 1 tree): <span class="font-mono text-xs">allowed(ReadTarget)</span> trusts its target; a hand-built target grants nothing and returns booleans only, but cannot hide existence. All three callers are safe. The Javadoc did not say the target must come from <span class="font-mono text-xs">readTarget</span>; the correction pass added that, and springboot judges it accurate (im8 not re-run).</td>
+          </tr>
+        </table>
+      </details>
+
+      <details open class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">react <span class="text-xs text-slate-400 font-normal">(final tree)</span></span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN C0 H0 M0 L1</span>
+        </summary>
+        <div class="px-5 pb-4 text-sm text-slate-600 space-y-2">
+          <p>Read-only review of the nine front-end files in the diff, in full; <span class="font-mono text-xs">npm run check</span> not rerun by this check (the build check ran it fresh). Round 1: R1 (Medium), R2 and R3 closed. The correction pass's re-read was checked and found correct: no double fetch at load (the first value only records itself, StrictMode keeps the ref), no stale closure (<span class="font-mono text-xs">reloadFiles</span> is stable, the updater form is used), no race with polling (polling reloads files only; <span class="font-mono text-xs">parsed</span> is a sorted id string), no effect loop, rows survive the re-read, and Delete follows the re-read key in both directions. The pass did not widen into the stale-key follow-ups left from ticket 70.</p>
+        </div>
+        <table class="w-full text-sm border-t border-slate-100">
+          <tr><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Severity</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">File</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Line</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Description</th></tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/FindingsSection.tsx</td><td class="px-4 py-2">295-301</td>
+            <td class="px-4 py-2">R4: the component's doc block lists only some reasons for a re-read; the list is also read again when a Finding is entered by hand and when the VA Submission's <span class="font-mono text-xs">allowed.edit</span> changes. The <span class="font-mono text-xs">useFindings</span> doc and the <span class="font-mono text-xs">reread</span> prop doc say so. Comment only.</td>
+          </tr>
+        </table>
+      </details>
+
+      <details open class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">springboot <span class="text-xs text-slate-400 font-normal">(final tree)</span></span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN C0 H0 M0 L2</span>
+        </summary>
+        <div class="px-5 pb-4 text-sm text-slate-600 space-y-2">
+          <p>Seven Spring skills applied (core, web, data, batch, security, logging, test); Spring Batch not applicable; the JPA, MockMvc, <span class="font-mono text-xs">@WebMvcTest</span> and <span class="font-mono text-xs">@DataJpaTest</span> rules not applied by project convention. Evidence base: the saved back-end run started after the last back-end edit, so it covers the final tree (1,468 tests, <span class="font-mono text-xs">FindingAllowedTest</span> 13 of 13). The three <span class="font-mono text-xs">IS NOT DISTINCT FROM</span> embeddings were expanded by hand: parenthesised, the same answer for every non-NULL id, a withdrawn member left out as <span class="font-mono text-xs">PROPOSAL_CHANGED</span>, and no residue in the catch-all <span class="font-mono text-xs">REVIEWED</span> branch by the check constraint. Index use, locks and transaction scope unchanged; <span class="font-mono text-xs">allowed</span> is advisory and never authorises; no logging added. Round 1: F1, F2, F5 closed; F3 and F4 left on purpose and acceptable.</p>
+        </div>
+        <table class="w-full text-sm border-t border-slate-100">
+          <tr><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Severity</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">File</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Line</th><th class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50 px-4 py-2 text-left">Description</th></tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/test/java/sg/annualva/ingestion/FindingAllowedTest.java</td><td class="px-4 py-2">332-362 (arranged at 345-346)</td>
+            <td class="px-4 py-2">R2-1 (spring-test): the withdrawn-member test arranges its state by SQL where an API route exists (return to Returned for Rework, delete or rescan the report file, return to In Review; see <span class="font-mono text-xs">DeleteReportFileTest</span> and <span class="font-mono text-xs">ReplaceFileTest</span>). It copies the production statement and the pair is coherent, so valid today; the risk is a later change to the column pair that this test would not notice. Optional; the SQL arrangement in the "has had a proposal" test (line 128) is justified, since no command produces that state.</td>
+          </tr>
+          <tr class="border-t border-slate-100">
+            <td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/finding/FindingStore.java; FindingView.java</td><td class="px-4 py-2">41; 70</td>
+            <td class="px-4 py-2">R2-2 (spring-core, naming): <span class="font-mono text-xs">Row.proposed()</span> reads like <span class="font-mono text-xs">REMOVABLE</span>'s "ever had a proposal" but means "has a current proposal"; a withdrawn Finding is neither. Rename to <span class="font-mono text-xs">hasCurrentProposal()</span>. Same as thermo-nuclear F-08.</td>
+          </tr>
+        </table>
+      </details>
+
+    </main>
+  </body>
+</html>

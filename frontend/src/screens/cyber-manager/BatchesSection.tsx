@@ -53,7 +53,7 @@ function BatchMembers({ batch, subject }: { batch: BatchSummary; subject: string
  * controls.
  */
 function BatchGroup({ batch, position }: { batch: BatchSummary; position: number }) {
-  const { reviewable, classification, reviewed } = useReviewSession();
+  const { classification, reviewed } = useReviewSession();
   const [lastReview, setLastReview] = useState<BatchReview | undefined>(undefined);
   const subject = `Bulk-set batch ${position}`;
   const send = useCallback(
@@ -80,7 +80,7 @@ function BatchGroup({ batch, position }: { batch: BatchSummary; position: number
           entered by hand: check them before deciding the batch.
         </p>
       ) : null}
-      {reviewable && batch.awaitingReview > 0 ? (
+      {batch.allowed.review ? (
         <ReviewForm
           idPrefix={`batch-${batch.batchId}`}
           subject={`${subject}, its ${batch.awaitingReview} Findings awaiting review`}
