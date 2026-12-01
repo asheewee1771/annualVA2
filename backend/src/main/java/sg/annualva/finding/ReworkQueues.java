@@ -51,14 +51,16 @@ public class ReworkQueues {
      */
     @Transactional
     public ReworkQueue queue(UUID submissionId, int page, int size) {
-        UUID systemId = submissions.systemOf(submissionId);
+        Submissions.ReadTarget target = submissions.readTarget(submissionId);
+        UUID systemId = target.systemId();
         guard.requireSystem(systemId, Need.SUBMIT);
+        Submissions.Allowed allowed = submissions.allowed(target);
         List<ReworkQueueStore.Queued> queued =
                 queue.page(submissionId, size, (long) page * size, downloads.downloadable(submissionId));
         Map<UUID, List<FindingView.SourceFile>> sources =
                 findings.sources(queued.stream().map(each -> each.row().id()).toList());
         List<ReworkQueue.Item> items = queued.stream()
-                .map(each -> ReworkQueue.Item.of(each.stage(), FindingView.of(each.row(), sources)))
+                .map(each -> ReworkQueue.Item.of(each.stage(), FindingView.of(each.row(), sources, allowed)))
                 .toList();
         Map<ReworkStage, Long> counts = queue.counts(submissionId);
         audit.record(actor.attribute(AuditEvent.of(AuditAction.REWORK_QUEUE_VIEWED, AuditOutcome.SUCCESS))

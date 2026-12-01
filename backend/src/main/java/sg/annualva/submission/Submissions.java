@@ -469,6 +469,10 @@ public class Submissions {
      * this once per request and combines the key its command needs with each record's own rule. The keys are the ones
      * the VA Submission's own read answers ({@link StepGates#allowed}), by the rules its commands refuse by. A read that
      * needs {@code edit} alone asks {@link #mayEdit}, which reads less.
+     *
+     * <p>The target must come from {@link #readTarget} or {@link #precheckEdit}, which check that the caller may see the
+     * VA Submission's System: this trusts its target and answers from its id alone, so a target built by hand for an id
+     * nobody checked would tell "not found" from "not yours" apart (ADR 0013).
      */
     @Transactional(readOnly = true)
     public Allowed allowed(ReadTarget target) {
@@ -479,7 +483,8 @@ public class Submissions {
      * The {@code edit} key of {@link #allowed} alone, for a read whose records need no other (a VA Submission's files,
      * which the prepare screen asks for again every few seconds while one is checked): the same rule
      * ({@link StepGates#mayEdit}, the checks {@link #lockForEdit} and {@link #precheckEdit} make), worked out from the
-     * System and the state only, so neither the VA Cycle nor segregation of duties is read.
+     * System and the state only, so neither the VA Cycle nor segregation of duties is read. As for {@link #allowed}, the
+     * target must come from {@link #readTarget} or {@link #precheckEdit}: this trusts it.
      */
     @Transactional(readOnly = true)
     public boolean mayEdit(ReadTarget target) {

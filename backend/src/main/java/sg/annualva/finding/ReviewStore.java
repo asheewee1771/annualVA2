@@ -33,11 +33,11 @@ class ReviewStore {
      * A member of a Bulk-set batch, its Finding's row held.
      *
      * @param batchProposal the proposal the batch made for it
-     * @param currentProposal its current proposal; the batch's only while nothing changed it since
-     * @param reviewState the review of its current proposal; null when it has none
+     * @param stillInBatch its current proposal is still the batch's ({@link FindingStore#STILL_IN_BATCH})
+     * @param awaitingReview a batch review would decide it ({@link FindingStore#AWAITING_REVIEW}): still in the batch and
+     *     PENDING
      */
-    record LockedMember(UUID findingId, UUID batchProposal, @Nullable UUID currentProposal,
-            @Nullable ReviewState reviewState) {}
+    record LockedMember(UUID findingId, UUID batchProposal, boolean stillInBatch, boolean awaitingReview) {}
 
     /** A Finding and the proposal of it that a review decides. */
     record Reviewed(UUID findingId, UUID proposalId) {}
@@ -54,12 +54,14 @@ class ReviewStore {
             "SELECT current_proposal_id FROM finding WHERE id = :id AND submission_id = :submission FOR UPDATE";
 
     /**
-     * The members of a Bulk-set batch, each Finding's row held until the transaction ends. The rows are locked in id order,
-     * as a proposal and a Bulk-set lock them (ADR 0028 item 4), so two reviews over the same Findings wait for each other
-     * instead of deadlocking.
+     * The members of a Bulk-set batch, each Finding's row held until the transaction ends, each marked by the rules the
+     * batch list's counts read ({@link FindingStore#STILL_IN_BATCH}, {@link FindingStore#AWAITING_REVIEW}). The rows are
+     * locked in id order, as a proposal and a Bulk-set lock them (ADR 0028 item 4), so two reviews over the same Findings
+     * wait for each other instead of deadlocking.
      */
     private static final String LOCK_BATCH =
-            "SELECT f.id, m.id AS batch_proposal, f.current_proposal_id, f.review_state FROM finding_status_proposal m "
+            "SELECT f.id, m.id AS batch_proposal, " + FindingStore.STILL_IN_BATCH + " AS still_in_batch, "
+            + FindingStore.AWAITING_REVIEW + " AS awaiting_review FROM finding_status_proposal m "
             + "JOIN finding f ON f.id = m.finding_id WHERE m.batch_id = :batch AND f.submission_id = :submission "
             + "ORDER BY f.id FOR UPDATE OF f";
 
@@ -137,8 +139,8 @@ class ReviewStore {
     List<LockedMember> lockBatch(Submissions.ReviewTarget target, UUID batchId) {
         return jdbc.sql(LOCK_BATCH).param("batch", batchId).param("submission", target.submissionId())
                 .query((rs, row) -> new LockedMember(rs.getObject("id", UUID.class),
-                        rs.getObject("batch_proposal", UUID.class), rs.getObject("current_proposal_id", UUID.class),
-                        FindingStore.reviewStateOf(rs.getString("review_state"))))
+                        rs.getObject("batch_proposal", UUID.class), rs.getBoolean("still_in_batch"),
+                        rs.getBoolean("awaiting_review")))
                 .list();
     }
 

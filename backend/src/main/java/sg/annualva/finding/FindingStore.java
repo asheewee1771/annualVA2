@@ -35,7 +35,13 @@ class FindingStore {
     record Row(UUID id, UUID systemId, ReportType reportType, String identityKey, String identifier,
             String packageOrRule, Severity severity, boolean didNotComplete, @Nullable Confidence confidence,
             int occurrenceCount, @Nullable ReviewState reviewState, @Nullable ProposalView currentProposal,
-            FindingSource source, @Nullable String title, @Nullable ReviewView latestReview) {}
+            FindingSource source, @Nullable String title, @Nullable ReviewView latestReview, boolean removable) {
+
+        /** The Finding has a current proposal. */
+        boolean proposed() {
+            return currentProposal != null;
+        }
+    }
 
     /** Where a Finding is: the VA Submission it belongs to and that VA Submission's System. */
     record Located(UUID submissionId, UUID systemId) {}
@@ -124,6 +130,19 @@ class FindingStore {
             + "ON true ";
 
     /**
+     * The one place the rule "a Finding that never had a proposal may go" is written (ticket 60, ADR 0061, ticket 71, ADR
+     * 0062 item 2): no file reports it and it never had a proposal, current or not. Nothing else refers to such a Finding,
+     * since a review and a return item are each about a proposal; a Finding that has had one is kept, as its proposals and
+     * their history are never deleted. {@code REMOVE_UNPROPOSED} embeds it as the guard of the statement that removes
+     * those Findings (both those a deleted file left with no place and one entered by hand, which never has a place), and
+     * {@link #FINDING_COLUMNS} embeds it as the column {@code removable} that a Finding's {@code allowed.delete} reads. It
+     * reads the Finding as {@code f}.
+     */
+    static final String REMOVABLE =
+            "(NOT EXISTS (SELECT 1 FROM finding_occurrence o WHERE o.finding_id = f.id) "
+            + "AND NOT EXISTS (SELECT 1 FROM finding_status_proposal h WHERE h.finding_id = f.id))";
+
+    /**
      * A Finding did not complete only if it did at every place it was reported (never for a Finding with no place); its
      * confidence is the most sure of its places (none when no place has one).
      */
@@ -134,8 +153,8 @@ class FindingStore {
             + "(SELECT o.confidence FROM finding_occurrence o WHERE o.finding_id = f.id AND o.confidence IS NOT NULL "
             + "ORDER BY array_position(" + CONFIDENCE_ORDER + ", o.confidence) LIMIT 1) AS confidence, "
             + "(SELECT count(*) FROM finding_occurrence o WHERE o.finding_id = f.id) AS occurrences, "
-            + "f.review_state, f.source, f.title, r.proposal_id AS review_proposal_id, " + ReviewStore.REVIEW_COLUMNS + ", "
-            + PROPOSAL_COLUMNS;
+            + "f.review_state, f.source, f.title, " + REMOVABLE + " AS removable, "
+            + "r.proposal_id AS review_proposal_id, " + ReviewStore.REVIEW_COLUMNS + ", " + PROPOSAL_COLUMNS;
 
     /** The tables {@link #FINDING_COLUMNS} reads: the Finding, its current proposal and its latest review. */
     static final String FINDING_TABLES = "FROM finding f " + CURRENT_PROPOSAL + REPLACED_FILE + LATEST_REVIEW;
@@ -245,17 +264,9 @@ class FindingStore {
             + "AND f.submission_id = :submission AND f.identity_hash = ANY(CAST(:hashes AS text[])) "
             + "RETURNING f.id, p.proposed_as";
 
-    /**
-     * The one place the rule "a Finding that never had a proposal may go" is written (ticket 60, ADR 0061): those of these
-     * Findings that no file reports and that never had a proposal are removed, both those a deleted file left with no
-     * place and one entered by hand (which never has a place). Nothing else refers to such a Finding, since a review and a
-     * return item are each about a proposal. A Finding that has had one is kept, as its proposals and their history are
-     * never deleted. The ids removed.
-     */
+    /** Removes those of the Findings that are {@link #REMOVABLE}; the ids removed. */
     private static final String REMOVE_UNPROPOSED =
-            "DELETE FROM finding f WHERE f.id = ANY(CAST(:ids AS uuid[])) "
-            + "AND NOT EXISTS (SELECT 1 FROM finding_occurrence o WHERE o.finding_id = f.id) "
-            + "AND NOT EXISTS (SELECT 1 FROM finding_status_proposal p WHERE p.finding_id = f.id) RETURNING f.id";
+            "DELETE FROM finding f WHERE f.id = ANY(CAST(:ids AS uuid[])) AND " + REMOVABLE + " RETURNING f.id";
 
     private static final String REMOVE_OCCURRENCES = "DELETE FROM finding_occurrence WHERE report_file_id = :file";
 
@@ -277,20 +288,36 @@ class FindingStore {
             + "AND p.status = 'REMEDIATED') ORDER BY f.id";
 
     /**
+     * A member's current proposal is still the one its batch made. The member is the batch's proposal {@code m} of the
+     * Finding {@code f}, as {@code BATCHES} and {@code ReviewStore}'s {@code LOCK_BATCH} both read it. It is two-valued: a
+     * Finding with no current proposal (its proposal was withdrawn) is not still in the batch, where {@code =} would
+     * answer NULL.
+     */
+    static final String STILL_IN_BATCH = "(f.current_proposal_id IS NOT DISTINCT FROM m.id)";
+
+    /**
+     * A member of a Bulk-set batch a batch review would decide: still in the batch ({@link #STILL_IN_BATCH}) and its review
+     * PENDING. The one rule {@code BATCHES} counts by (the batch's {@code awaiting_review}, which its {@code
+     * allowed.review} reads) and {@code ReviewStore}'s {@code LOCK_BATCH} marks each member by, so a batch is refused
+     * {@code nothing-to-review} exactly when none counts (ticket 71, ADR 0062 item 2). It is parenthesised.
+     */
+    static final String AWAITING_REVIEW = "(" + STILL_IN_BATCH + " AND f.review_state = 'PENDING')";
+
+    /**
      * The Bulk-set batches of a VA Submission in the order they were made, each with the proposal of its first member (every
      * member's has the same status and fields, ADR 0028 item 1) and where its members stand: still in the batch (the
-     * current proposal is the batch's) and awaiting review, confirmed or Disputed, or changed since; and how many of those
-     * still in it were entered by hand.
+     * current proposal is the batch's) and awaiting review ({@link #AWAITING_REVIEW}), confirmed or Disputed, or changed
+     * since; and how many of those still in it were entered by hand.
      */
     private static final String BATCHES =
             "SELECT b.id AS batch_id_of, b.proposed_by AS batch_by, b.proposed_at AS batch_at, " + PROPOSAL_COLUMNS + ", "
             + "c.members, c.awaiting_review, c.confirmed, c.disputed, c.changed_since, c.manually_entered FROM bulk_batch b "
             + "JOIN LATERAL (SELECT count(*) AS members, "
-            + "count(*) FILTER (WHERE f.current_proposal_id = m.id AND f.review_state = 'PENDING') AS awaiting_review, "
-            + "count(*) FILTER (WHERE f.current_proposal_id = m.id AND f.review_state = 'CONFIRMED') AS confirmed, "
-            + "count(*) FILTER (WHERE f.current_proposal_id = m.id AND f.review_state = 'DISPUTED') AS disputed, "
-            + "count(*) FILTER (WHERE f.current_proposal_id IS DISTINCT FROM m.id) AS changed_since, "
-            + "count(*) FILTER (WHERE f.current_proposal_id = m.id AND f.source = 'MANUAL') AS manually_entered "
+            + "count(*) FILTER (WHERE " + AWAITING_REVIEW + ") AS awaiting_review, "
+            + "count(*) FILTER (WHERE " + STILL_IN_BATCH + " AND f.review_state = 'CONFIRMED') AS confirmed, "
+            + "count(*) FILTER (WHERE " + STILL_IN_BATCH + " AND f.review_state = 'DISPUTED') AS disputed, "
+            + "count(*) FILTER (WHERE NOT " + STILL_IN_BATCH + ") AS changed_since, "
+            + "count(*) FILTER (WHERE " + STILL_IN_BATCH + " AND f.source = 'MANUAL') AS manually_entered "
             + "FROM finding_status_proposal m JOIN finding f ON f.id = m.finding_id WHERE m.batch_id = b.id) c ON true "
             + "JOIN LATERAL (SELECT * FROM finding_status_proposal fp WHERE fp.batch_id = b.id ORDER BY fp.seq LIMIT 1) p "
             + "ON true " + REPLACED_FILE
@@ -388,7 +415,8 @@ class FindingStore {
                 reviewStateOf(rs.getString("review_state")),
                 rs.getObject("proposal_id") == null ? null : proposal(rs, downloadable),
                 FindingSource.valueOf(rs.getString("source")), rs.getString("title"),
-                ReviewStore.review(rs, rs.getObject("review_proposal_id", UUID.class), null, null));
+                ReviewStore.review(rs, rs.getObject("review_proposal_id", UUID.class), null, null),
+                rs.getBoolean("removable"));
     }
 
     long count(UUID submissionId, FindingFilter filter) {
@@ -610,14 +638,23 @@ class FindingStore {
         return jdbc.sql(PROPOSALS).param("finding", findingId).query((rs, row) -> proposal(rs, downloadable)).list();
     }
 
-    /** The Bulk-set batches of the VA Submission, in the order they were made; {@code downloadable} as for {@link #page}. */
-    List<BatchSummary> batches(UUID submissionId, Set<UUID> downloadable) {
+    /**
+     * The Bulk-set batches of the VA Submission, in the order they were made.
+     *
+     * @param downloadable as for {@link #page}
+     * @param mayReview the VA Submission's {@code allowed.review} for the caller, which each batch's own key adds to
+     */
+    List<BatchSummary> batches(UUID submissionId, Set<UUID> downloadable, boolean mayReview) {
         return jdbc.sql(BATCHES).param("submission", submissionId)
-                .query((rs, row) -> new BatchSummary(rs.getObject("batch_id_of", UUID.class),
-                        rs.getObject("batch_by", UUID.class),
-                        requiredInstant(rs, "batch_at"), proposal(rs, downloadable), rs.getInt("members"),
-                        rs.getInt("awaiting_review"), rs.getInt("confirmed"), rs.getInt("disputed"),
-                        rs.getInt("changed_since"), rs.getInt("manually_entered")))
+                .query((rs, row) -> {
+                    int awaitingReview = rs.getInt("awaiting_review");
+                    return new BatchSummary(rs.getObject("batch_id_of", UUID.class),
+                            rs.getObject("batch_by", UUID.class),
+                            requiredInstant(rs, "batch_at"), proposal(rs, downloadable), rs.getInt("members"),
+                            awaitingReview, rs.getInt("confirmed"), rs.getInt("disputed"),
+                            rs.getInt("changed_since"), rs.getInt("manually_entered"),
+                            BatchSummary.Allowed.of(mayReview, awaitingReview));
+                })
                 .list();
     }
 
