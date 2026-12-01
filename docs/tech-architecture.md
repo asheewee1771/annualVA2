@@ -1,5 +1,5 @@
 # Technical Architecture Document
-> Generated: 2026-11-29T05:56:48Z
+> Generated: 2026-11-29T14:27:20Z
 > Project: Annual VA (annualVA2): `frontend/` (React) and `backend/` (Spring Boot)
 > Laid out as `/tech-arch-doc` lays it out, for ticket 52 (IM8 pm-6). A point-in-time document: the tables and diagrams that can be read from the code are rewritten by `python scripts/refresh-tech-arch-doc.py`, the prose is written and reviewed by a person, and `DocumentationCompletenessTest` fails the build when a module, boundary port or adapter, profile, ADR or table is not named here. Section 7 says how to refresh it in the change that adds one.
 
@@ -28,8 +28,8 @@ Annual VA is the internal application that runs the organisation's annual vulner
 | `cycle` | 10 | The VA Cycle and Quarter calendar, computed from the year, two settings and the clock; the stored record of a Cycle opening and closing. |
 | `dashboard` | 16 | Read models for the roles: the SMO inbox, the Cyber Manager inbox, the Quarter board and the VA POC Cycle matrix. |
 | `export` | 17 | Exports made in the background and kept 24 hours in the export zone: the management summary in Excel and PDF. |
-| `finding` | 43 | Findings read from Scan Reports, their status proposals, the Cyber Manager review, the rework queue and the manual Findings. |
-| `ingestion` | 21 | The Scan Report upload pipeline: quarantine, scan job, type and schema checks, parsing, and the file views. |
+| `finding` | 44 | Findings read from Scan Reports, their status proposals, the Cyber Manager review, the rework queue and the manual Findings. |
+| `ingestion` | 22 | The Scan Report upload pipeline: quarantine, scan job, type and schema checks, parsing, and the file views. |
 | `jdbc` | 2 | What every store shares about PostgreSQL through JdbcClient: how an instant is written and read. |
 | `monitoring` | 3 | The key signals (meters) an operator watches, named and registered in one place (ADR 0060). |
 | `notification` | 19 | In-app notifications, the mail outbox and its dispatcher, deadline reminders. |
@@ -41,7 +41,7 @@ Annual VA is the internal application that runs the organisation's annual vulner
 | `web` | 10 | Cross-cutting HTTP: RFC 9457 problems, the correlation id, the refusal listener, CSRF and session bootstrap. |
 | `frontend` | see section 1.8 | The React single-page application. |
 
-20 back-end modules, 362 source files.
+20 back-end modules, 364 source files.
 <!-- /generated:module-summary -->
 
 ### 1.3 Module Interaction Diagram
@@ -508,7 +508,7 @@ Each module lists its purpose, the modules it imports and the modules that impor
 | `Exports` | class | Asking for an export, reading where it is, and downloading it (stories 81, 84 and 86). |
 
 #### `finding`
-- **Source files:** 43 under `backend/src/main/java/sg/annualva/finding/`
+- **Source files:** 44 under `backend/src/main/java/sg/annualva/finding/`
 - **Purpose:** Findings read from Scan Reports, their status proposals, the Cyber Manager review, the rework queue and the manual Findings.
 - **Uses (imports):** access, audit, cycle, jdbc, parser, submission, web
 - **Used by:** dashboard, export, ingestion
@@ -551,6 +551,7 @@ Each module lists its purpose, the modules it imports and the modules that impor
 | `ProposalView` | record | One proposal of a Finding Status, as the list and the history read it (stories 28 and 35). |
 | `ProposedAs` | enum | Who made a Finding Status proposal. |
 | `Readiness` | record | How far a VA Submission is (stories 26, 38 and 40): what the progress bar shows, the report files whose age stands in the way of submitting, and every reason it cannot be submitted yet. |
+| `ReportFileDownloads` | interface | Which of a VA Submission's files could be downloaded now, judged where the files are kept: the Scan Report upload pipeline implements it with the rule the download itself refuses by, so the file a proposal names as replaced says whether it can still be downloaded (ADR 0062 items 2 and 6) without ... |
 | `ReportFileReadiness` | interface | Where a VA Submission's files stand for submitting (stories 23, 26 and 40), judged where the files are kept: the Scan Report upload pipeline implements it, so the readiness check reads it without this module reaching up into that one. |
 | `ReportMode` | enum | How a Scan Report of a VA Submission is provided (story 23, ADR 0030). |
 | `ReportModeRequest` | record | The body of a mode change, every field as text so that a field that cannot be read is named in the answer. |
@@ -569,7 +570,7 @@ Each module lists its purpose, the modules it imports and the modules that impor
 | `ScanReports` | class | How the three Scan Reports of a VA Submission are provided (story 23, ADR 0030): uploaded (the default), not applicable (Dependency-Check or Burp Suite, with a justification the Cyber Manager reviews like a Finding) or entered by hand (with a justification). |
 
 #### `ingestion`
-- **Source files:** 21 under `backend/src/main/java/sg/annualva/ingestion/`
+- **Source files:** 22 under `backend/src/main/java/sg/annualva/ingestion/`
 - **Purpose:** The Scan Report upload pipeline: quarantine, scan job, type and schema checks, parsing, and the file views.
 - **Uses (imports):** access, audit, boundary, cycle, finding, jdbc, monitoring, parser, scan, submission, web
 - **Used by:** no other module
@@ -784,9 +785,9 @@ Each module lists its purpose, the modules it imports and the modules that impor
 | `CycleLifecycle` | class | The VA Cycle lifecycle (stories 17 and 68, ADR 0044). |
 | `DeclarationController` | class | The Declaration wording: the current version, for the people who read VA Submissions (the SMO/Tech Lead accepts it when submitting, and the Cyber Manager and the VA POCs read what was declared), and every version, which a VA POC reads and adds to (ticket 61). |
 | `Declarations` | class | The fixed Declaration wording the SMO/Tech Lead accepts when submitting (stories 40 and 41). |
+| `EvidenceFiles` | interface | Whether a file can stand as evidence: an Exemption's evidence file (ticket 40) or a Risk Accepted proposal's approval memo (ticket 19). |
 | `ExemptionController` | class | Exemptions (ADR 0048). |
 | `ExemptionEvent` | record | Something happened to a conditional Exemption (ticket 42, story 47): its VA was recorded or confirmed, or it lapsed. |
-| `ExemptionEvidence` | interface | Whether a file can stand as an Exemption's evidence file (ticket 40): a supporting evidence file of the same VA Submission that passed every stage of the upload pipeline (READY, ADR 0026). |
 | `ExemptionLapse` | class | The conditional Exemption lapse (story 47, ADR 0051). |
 | `Exemptions` | class | Exemptions (stories 43 to 46, ADR 0048). |
 | `OverdueEvent` | record | The Overdue sweep flagged a VA Submission, or a System with none in a VA Cycle (Not Started). |
