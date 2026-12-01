@@ -2,6 +2,7 @@ package sg.annualva.finding;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -24,7 +25,8 @@ import org.jspecify.annotations.Nullable;
  * @param batchId the Bulk-set batch it was proposed in (story 37); null for a proposal made for this Finding alone
  * @param proposedAs who made it: the SMO/Tech Lead, or a rescan that no longer reported the Finding (story 39)
  * @param replacedFile for a rescan's proposal, the file the rescan replaced: where the Finding was last reported. It is
- *     kept, superseded, and downloaded through the file endpoint like any file; null for every other proposal
+ *     kept, superseded, and downloaded through the file endpoint like any file. For a deletion's proposal, the deleted
+ *     file. Null for every other proposal
  */
 public record ProposalView(
         UUID id, FindingStatus status, @Nullable String evidence, @Nullable String justification,
@@ -32,6 +34,28 @@ public record ProposalView(
         @Nullable UUID approvalMemoFileId, @Nullable String plan, @Nullable LocalDate targetDate, Instant proposedAt,
         @Nullable UUID batchId, ProposedAs proposedAs, @Nullable ReplacedFile replacedFile) {
 
-    /** A Scan Report file a rescan replaced: its id and the name the person gave it (data, shown as text). */
-    public record ReplacedFile(UUID id, String name) {}
+    /**
+     * A Scan Report file a rescan replaced or a deletion removed: its id and the name the person gave it (data, shown as
+     * text), and what the caller may do to it now.
+     */
+    public record ReplacedFile(UUID id, String name, Allowed allowed) {
+
+        /**
+         * The file as a proposal names it.
+         *
+         * @param downloadable the files of its VA Submission a download would serve now
+         *     ({@link ReportFileDownloads#downloadable})
+         */
+        static ReplacedFile of(FindingView.SourceFile file, Set<UUID> downloadable) {
+            return new ReplacedFile(file.id(), file.name(), new Allowed(downloadable.contains(file.id())));
+        }
+
+        /**
+         * The replaced file's Allowed Actions (ADR 0062 item 6).
+         *
+         * @param download its content is served: it is still there (not deleted), passed every stage and was not
+         *     disposed of, by the rule the download refuses by. A key never promises success
+         */
+        public record Allowed(boolean download) {}
+    }
 }

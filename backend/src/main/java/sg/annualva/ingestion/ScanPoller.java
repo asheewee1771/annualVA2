@@ -21,7 +21,7 @@ import sg.annualva.audit.DetailKey;
 import sg.annualva.boundary.MalwareScanner.Verdict;
 import sg.annualva.cycle.CycleCalendar;
 import sg.annualva.finding.Findings;
-import sg.annualva.finding.ProposalView;
+import sg.annualva.finding.FindingView;
 import sg.annualva.monitoring.KeySignals;
 import sg.annualva.monitoring.PassTally;
 import sg.annualva.parser.ParsedReport;
@@ -359,7 +359,7 @@ public class ScanPoller {
         String replacedName = store.find(replaced).orElseThrow().displayName();
         findings.replace(file.submissionId(), file.systemId(), file.reportType(),
                 new Findings.Rescan(file.id(), file.displayName(), parsed.metadata().scanDate(), file.uploadedAt(),
-                        file.uploadedBy(), new ProposalView.ReplacedFile(replaced, replacedName)), parsed, now);
+                        file.uploadedBy(), new FindingView.SourceFile(replaced, replacedName)), parsed, now);
         // The job writes it, for the SMO/Tech Lead whose upload of the rescan caused it.
         AuditEvent replacement = AuditEvent.of(AuditAction.FILE_REPLACED, AuditOutcome.SUCCESS);
         audit.record(actor.onBehalfOf(replacement, file.uploadedBy())

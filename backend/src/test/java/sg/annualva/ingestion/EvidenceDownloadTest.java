@@ -333,7 +333,8 @@ class EvidenceDownloadTest extends IngestionSeam1 {
 
         assertThat(file.propertyNames()).containsExactlyInAnyOrder("id", "submissionId", "reportType", "kind", "name",
                 "sizeBytes", "uploadSha256", "status", "rejectCode", "message", "scanAttempts", "detectedFormat",
-                "uploadedAt", "replacesId", "supersededBy", "supersededByLiveRescan", "contentDisposedAt", "stages");
+                "uploadedAt", "replacesId", "supersededBy", "supersededByLiveRescan", "contentDisposedAt", "stages",
+                "allowed");
         assertThat(file.toString()).doesNotContain(SENTINEL).doesNotContain("<script");
     }
 }

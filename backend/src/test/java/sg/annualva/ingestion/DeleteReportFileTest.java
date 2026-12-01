@@ -268,18 +268,18 @@ class DeleteReportFileTest extends DeleteSeam1 {
         Draft draft = draft();
         String sub = draft.submissionId();
         String first = firstScanOf(draft);
-        String rescan = replaced(draft, first, "rescan.json", firstScan()).get("id").asString();
-        pass();
-        // After the replace's first checks and before the transaction that keeps it: the live rescan settles, superseding
-        // the file, and is deleted, which frees the one-live-rescan index.
+        List<String> rescan = new ArrayList<>();
+        // After the replace's first checks (the file is parsed, not replaced, and has no rescan on its way, ticket 70) and
+        // before the transaction that keeps it: another rescan is sent and settles, superseding the file, and is deleted,
+        // which frees the one-live-rescan index.
         fileStore.beforeNextQuarantine(() -> {
-            pass();
-            fileDeleted(draft.smo(), sub, rescan);
+            rescan.add(replacedAndSettled(draft, first, "rescan.json", firstScan()).get("id").asString());
+            fileDeleted(draft.smo(), sub, rescan.getFirst());
         });
 
         assertConflict(replace(draft.smo(), sub, first, "late.json", firstScan()), "file-not-replaceable");
 
-        assertThat(status(draft.smo(), sub, first).get("supersededBy").asString()).isEqualTo(rescan);
+        assertThat(status(draft.smo(), sub, first).get("supersededBy").asString()).isEqualTo(rescan.getFirst());
         assertThat(fileIds(draft.smo(), sub)).as("no second rescan was kept").containsExactly(first);
         assertThat(fileStore.count(FileStore.Zone.QUARANTINE)).as("its quarantined bytes are discarded").isZero();
         List<JsonNode> refused = new ArrayList<>();

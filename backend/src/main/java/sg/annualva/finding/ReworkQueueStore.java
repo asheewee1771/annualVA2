@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -49,10 +50,11 @@ class ReworkQueueStore {
         this.jdbc = jdbc;
     }
 
-    /** One page of the queue, in queue order. */
-    List<Queued> page(UUID submissionId, int limit, long offset) {
+    /** One page of the queue, in queue order; {@code downloadable} as for {@link FindingStore#page}. */
+    List<Queued> page(UUID submissionId, int limit, long offset, Set<UUID> downloadable) {
         return jdbc.sql(PAGE).param("submission", submissionId).param("limit", limit).param("offset", offset)
-                .query((rs, row) -> new Queued(ReworkStage.valueOf(rs.getString("stage")), FindingStore.row(rs)))
+                .query((rs, row) -> new Queued(ReworkStage.valueOf(rs.getString("stage")),
+                        FindingStore.row(rs, downloadable)))
                 .list();
     }
 

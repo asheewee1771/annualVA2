@@ -20,7 +20,7 @@ import { Editable } from "./Editable.tsx";
 import { ManualFindingForm } from "./ManualFindingForm.tsx";
 import { ScanDateForm } from "./ScanDateForm.tsx";
 import { ScanReportModeForm } from "./ScanReportModeForm.tsx";
-import { inProgress, type ScanReport } from "../shared/scanReports.ts";
+import type { ScanReport } from "../shared/scanReports.ts";
 
 const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
 
@@ -45,10 +45,6 @@ const STATUS_LABELS: Readonly<Record<PipelineStatus, string>> = {
   REJECTED_ENCRYPTED: "Rejected: password protected",
   REJECTED_FUTURE_DATED: "Rejected: dated in the future",
 };
-
-function isAccepted(file: ReportFile): boolean {
-  return file.status === "SCHEMA_OK" || file.status === "PARSED" || file.status === "READY";
-}
 
 function isRejected(file: ReportFile): boolean {
   return file.status.startsWith("REJECTED_");
@@ -102,19 +98,6 @@ function refusalFor(report: ScanReport, kind: FileKind, file: File): Problem | u
     return refusal("A file is not an accepted type", `Choose a ${limits.extensions.join(" or ")} file.`);
   }
   return undefined;
-}
-
-/**
- * A report file that can be replaced with a rescan: one whose findings were read, that no rescan has replaced and that has
- * no rescan still on its way through the checks. The server decides; this only offers the control where it can succeed.
- */
-function isReplaceable(file: ReportFile, files: readonly ReportFile[]): boolean {
-  return (
-    file.kind === "MACHINE_READABLE" &&
-    file.status === "PARSED" &&
-    file.supersededBy === null &&
-    !files.some((other) => other.replacesId === file.id && inProgress(other))
-  );
 }
 
 /**
@@ -218,41 +201,25 @@ function ReplacedFlags({ file }: { file: ReportFile }) {
 }
 
 /**
- * A report file that can be deleted (ticket 60), in any status, still being checked, rejected or a parsed rescan
- * included: any one but supporting evidence and a file a rescan that is still there has replaced, as the server says
- * (`supersededByLiveRescan`, ticket 68). The server decides; this only offers the control where it can succeed.
- */
-function isDeletable(file: ReportFile): boolean {
-  return file.kind === "MACHINE_READABLE" && !file.supersededByLiveRescan;
-}
-
-/** A file whose content is held and may be downloaded: it passed every check and has not been disposed of. */
-function isDownloadable(file: ReportFile): boolean {
-  return isAccepted(file) && file.contentDisposedAt === null;
-}
-
-/**
- * The controls that change a file, in one {@link Editable} group: Replace for a report file that can be replaced with a
- * rescan, and Delete for one uploaded by mistake (ticket 60); nothing when neither applies.
+ * The controls that change a file, each offered only when the server's Allowed Action for it is true (ADR 0062): Replace
+ * with a rescan (`allowed.replace`) and Delete for one uploaded by mistake (`allowed.delete`, ticket 60); nothing when
+ * neither is. The keys include the VA Submission's own answer, so none is offered once it is submitted. The command
+ * still decides, and a refusal shows the server's problem.
  */
 function FileChanges({
   submissionId,
   file,
-  files,
   onReplace,
   onDeleted,
   onProblem,
 }: {
   submissionId: string;
   file: ReportFile;
-  files: readonly ReportFile[];
   onReplace: (file: ReportFile) => void;
   onDeleted: (deleted: boolean) => void;
   onProblem: (problem: Problem | undefined) => void;
 }) {
-  const replaceable = isReplaceable(file, files);
-  const deletable = isDeletable(file);
-  if (!replaceable && !deletable) return null;
+  if (!file.allowed.replace && !file.allowed.delete) return null;
 
   async function remove(): Promise<boolean> {
     onProblem(undefined);
@@ -270,29 +237,26 @@ function FileChanges({
   return (
     <>
       {" "}
-      <Editable>
-        {replaceable ? (
-          <button type="button" className="button button--secondary" onClick={() => onReplace(file)}>
-            Replace<span className="visually-hidden"> {file.name}</span>
-          </button>
-        ) : null}
-        {deletable ? (
-          <ConfirmDelete
-            name={file.name}
-            what="file"
-            consequence="Delete this file? A Finding no other file reports is removed if it never had a status; one that had a status stays and is proposed Remediated."
-            onDelete={remove}
-          />
-        ) : null}
-      </Editable>
+      {file.allowed.replace ? (
+        <button type="button" className="button button--secondary" onClick={() => onReplace(file)}>
+          Replace<span className="visually-hidden"> {file.name}</span>
+        </button>
+      ) : null}
+      {file.allowed.delete ? (
+        <ConfirmDelete
+          name={file.name}
+          what="file"
+          consequence="Delete this file? A Finding no other file reports is removed if it never had a status; one that had a status stays and is proposed Remediated."
+          onDelete={remove}
+        />
+      ) : null}
     </>
   );
 }
 
 /**
  * One file with its pipeline status and, when it was rejected, the server's plain message; a rescan names the file it
- * replaces, a replaced file says so, a report file that can be replaced offers Replace, and one uploaded by mistake can be
- * deleted.
+ * replaces and a replaced file says so. Download, Replace and Delete are offered from the file's Allowed Actions.
  */
 function FileRow({
   submissionId,
@@ -326,7 +290,7 @@ function FileRow({
       <strong>{file.name}</strong> <span className="muted">({megabytes(file.sizeBytes)})</span>{" "}
       <span className={isRejected(file) ? "flag flag--danger" : "flag"}>{STATUS_LABELS[file.status]}</span>
       <ReplacedFlags file={file} />
-      {isDownloadable(file) ? (
+      {file.allowed.download ? (
         <>
           {" "}
           <button type="button" className="button button--secondary" onClick={() => void save()}>
@@ -337,7 +301,6 @@ function FileRow({
       <FileChanges
         submissionId={submissionId}
         file={file}
-        files={files}
         onReplace={onReplace}
         onDeleted={onDeleted}
         onProblem={onProblem}
@@ -429,12 +392,19 @@ function UploadForm({
   );
 }
 
-/** A report file whose scan date and target are confirmed: its findings were read and no rescan has replaced it. */
-function isConfirmable(file: ReportFile): boolean {
-  return file.kind === "MACHINE_READABLE" && file.status === "PARSED" && file.supersededBy === null;
+/**
+ * A file whose scan date and target the section shows: its findings were read and no rescan has replaced it. This only
+ * chooses what is displayed, from the status label and the fact {@link ReplacedFlags} shows; it offers nothing.
+ */
+function showsScanDate(file: ReportFile): boolean {
+  return file.status === "PARSED" && file.supersededBy === null;
 }
 
-/** The scan date and target of each report file whose findings were read, disabled once the VA Submission is submitted. */
+/**
+ * The scan date and target of each report file the section shows. Whether one can be confirmed or corrected is the
+ * server's `allowed.confirm` (ADR 0062), read by each {@link ScanDateForm}: once the VA Submission is submitted a file
+ * shows what was confirmed and no form.
+ */
 function ScanDates({
   submissionId,
   files,
@@ -447,24 +417,25 @@ function ScanDates({
   onConfirmed: () => void;
 }) {
   if (files.length === 0) return null;
+  // The sentence asks for a confirmation only while the server offers one (`allowed.confirm`).
+  const confirmable = files.some((file) => file.allowed.confirm);
   return (
     <>
       <h4>Scan dates and targets</h4>
       <p className="muted">
-        Confirm when each scan was made and what it scanned, or correct what the file says. A file more than 90 days old
-        cannot be submitted, and a changed target is marked for the Cyber Manager.
+        {confirmable
+          ? "Confirm when each scan was made and what it scanned, or correct what the file says. A file more than 90 days old cannot be submitted, and a changed target is marked for the Cyber Manager."
+          : "When each scan was made and what it scanned, as the file says and as it was confirmed."}
       </p>
-      <Editable>
-        {files.map((file) => (
-          <ScanDateForm
-            key={file.id}
-            submissionId={submissionId}
-            file={file}
-            classification={classification}
-            onConfirmed={onConfirmed}
-          />
-        ))}
-      </Editable>
+      {files.map((file) => (
+        <ScanDateForm
+          key={file.id}
+          submissionId={submissionId}
+          file={file}
+          classification={classification}
+          onConfirmed={onConfirmed}
+        />
+      ))}
     </>
   );
 }
@@ -533,8 +504,8 @@ function FileSection({
   const [replacingId, setReplacingId] = useState<string | undefined>(undefined);
   // When the Replace form closes (sent or cancelled), the focus goes back to the files, whose list it was opened from.
   const heading = useRef<HTMLHeadingElement>(null);
-  // Read from the latest list, so a file that can no longer be replaced closes its form.
-  const replacing = files.find((file) => file.id === replacingId && isReplaceable(file, files));
+  // Read from the latest list, so a file that may no longer be replaced closes its form.
+  const replacing = files.find((file) => file.id === replacingId && file.allowed.replace);
   const evidence = kind === "EVIDENCE";
   return (
     <>
@@ -555,33 +526,32 @@ function FileSection({
         onReplace={(file) => setReplacingId(file.id)}
         onDeleted={(deleted) => {
           // A deleted file's row and its buttons go: the focus goes back to the files' heading. A refused deletion keeps
-          // the row, its Delete button takes the focus back, and the problem shows beside it.
+          // the row and the problem shows beside it; its Delete button takes the focus back while the file's
+          // `allowed.delete` stays true (the files are read again, and a key that turned false takes the button away).
           if (deleted) heading.current?.focus();
           onChanged();
         }}
         onProblem={setProblem}
       />
       {replacing ? (
-        <Editable>
-          <ReplaceForm
-            key={replacing.id}
-            submissionId={submissionId}
-            report={report}
-            file={replacing}
-            classification={classification}
-            onClose={() => {
-              setReplacingId(undefined);
-              heading.current?.focus();
-            }}
-            onReplaced={onChanged}
-            onProblem={setProblem}
-          />
-        </Editable>
+        <ReplaceForm
+          key={replacing.id}
+          submissionId={submissionId}
+          report={report}
+          file={replacing}
+          classification={classification}
+          onClose={() => {
+            setReplacingId(undefined);
+            heading.current?.focus();
+          }}
+          onReplaced={onChanged}
+          onProblem={setProblem}
+        />
       ) : null}
       {problem ? <ErrorPanel problem={problem} /> : null}
       <ScanDates
         submissionId={submissionId}
-        files={files.filter(isConfirmable)}
+        files={files.filter(showsScanDate)}
         classification={classification}
         onConfirmed={onScanDateConfirmed}
       />
@@ -603,8 +573,8 @@ function FileSection({
  * One Scan Report (stories 20, 22, 23, 24, 25, 27 and 39): how it is provided, then its machine-readable files when it is
  * uploaded, the form to enter a Finding by hand when its tool cannot export one, and, in every mode, its supporting
  * evidence. Each file shows its pipeline status and, for a rejected one, the plain message the server gave, with the
- * control to add more; a report file whose findings were read can be replaced with a rescan, and its scan date and target
- * are confirmed or corrected.
+ * control to add more; a report file is replaced with a rescan, deleted, downloaded, and its scan date and target
+ * confirmed or corrected, where its Allowed Actions say so (ADR 0062).
  * Several files make one Scan Report. Evidence is never shown in the page: it is only offered as a download.
  */
 export function ScanReportCard({

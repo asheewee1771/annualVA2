@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -275,11 +276,6 @@ class FindingStore {
             + "AND NOT EXISTS (SELECT 1 FROM finding_status_proposal p WHERE p.id = f.current_proposal_id "
             + "AND p.status = 'REMEDIATED') ORDER BY f.id";
 
-    /** A memo is a live supporting evidence file of this VA Submission that has passed every check. */
-    private static final String IS_READY_EVIDENCE =
-            "SELECT count(*) FROM report_file_live WHERE id = :file AND submission_id = :submission AND kind = 'EVIDENCE' "
-            + "AND pipeline_status = 'READY'";
-
     /**
      * The Bulk-set batches of a VA Submission in the order they were made, each with the proposal of its first member (every
      * member's has the same status and fields, ADR 0028 item 1) and where its members stand: still in the batch (the
@@ -364,23 +360,33 @@ class FindingStore {
         }
     }
 
-    List<Row> page(UUID submissionId, FindingFilter filter, int limit, long offset) {
+    /**
+     * One page of the VA Submission's Findings that match the filter.
+     *
+     * @param downloadable the files of the VA Submission a download would serve now, for the file a proposal names as
+     *     replaced ({@link ReportFileDownloads#downloadable})
+     */
+    List<Row> page(UUID submissionId, FindingFilter filter, int limit, long offset, Set<UUID> downloadable) {
         return filtered(PAGE, submissionId, filter)
                 .param("limit", limit)
                 .param("offset", offset)
-                .query((rs, row) -> row(rs))
+                .query((rs, row) -> row(rs, downloadable))
                 .list();
     }
 
-    /** A Finding read through {@link #FINDING_COLUMNS} and {@link #FINDING_TABLES}. */
-    static Row row(ResultSet rs) throws SQLException {
+    /**
+     * A Finding read through {@link #FINDING_COLUMNS} and {@link #FINDING_TABLES}.
+     *
+     * @param downloadable as for {@link #page}
+     */
+    static Row row(ResultSet rs, Set<UUID> downloadable) throws SQLException {
         return new Row(rs.getObject("id", UUID.class), rs.getObject("system_id", UUID.class),
                 ReportType.valueOf(rs.getString("report_type")),
                 rs.getString("identity_key"), rs.getString("identifier"), rs.getString("package_or_rule"),
                 Severity.valueOf(rs.getString("severity")), rs.getBoolean("did_not_complete"),
                 confidenceOf(rs.getString("confidence")), rs.getInt("occurrences"),
                 reviewStateOf(rs.getString("review_state")),
-                rs.getObject("proposal_id") == null ? null : proposal(rs),
+                rs.getObject("proposal_id") == null ? null : proposal(rs, downloadable),
                 FindingSource.valueOf(rs.getString("source")), rs.getString("title"),
                 ReviewStore.review(rs, rs.getObject("review_proposal_id", UUID.class), null, null));
     }
@@ -443,19 +449,21 @@ class FindingStore {
                 .param("changed", filter.changedSinceLastReview());
     }
 
-    private static ProposalView proposal(ResultSet rs) throws SQLException {
+    private static ProposalView proposal(ResultSet rs, Set<UUID> downloadable) throws SQLException {
         return new ProposalView(rs.getObject("proposal_id", UUID.class), FindingStatus.valueOf(rs.getString("status")),
                 rs.getString("evidence"), rs.getString("justification"), rs.getString("reason"),
                 rs.getString("approver_name"), rs.getString("approver_role"),
                 rs.getObject("approval_memo_file_id", UUID.class), rs.getString("plan"),
                 rs.getObject("target_date", LocalDate.class),
                 requiredInstant(rs, "proposed_at"), rs.getObject("batch_id", UUID.class),
-                ProposedAs.valueOf(rs.getString("proposed_as")), replacedFile(rs));
+                ProposedAs.valueOf(rs.getString("proposed_as")), replacedFile(rs, downloadable));
     }
 
-    private static ProposalView.@Nullable ReplacedFile replacedFile(ResultSet rs) throws SQLException {
+    private static ProposalView.@Nullable ReplacedFile replacedFile(ResultSet rs, Set<UUID> downloadable)
+            throws SQLException {
         UUID id = rs.getObject("replaced_file_id", UUID.class);
-        return id == null ? null : new ProposalView.ReplacedFile(id, rs.getString("replaced_file_name"));
+        return id == null ? null : ProposalView.ReplacedFile.of(
+                new FindingView.SourceFile(id, rs.getString("replaced_file_name")), downloadable);
     }
 
     static @Nullable ReviewState reviewStateOf(@Nullable String name) {
@@ -597,23 +605,17 @@ class FindingStore {
         return ids.stream().map(UUID::toString).toArray(String[]::new);
     }
 
-    /** Whether the file is a supporting evidence file of this VA Submission that has finished its checks. */
-    boolean isReadyEvidence(UUID fileId, UUID submissionId) {
-        return jdbc.sql(IS_READY_EVIDENCE).param("file", fileId).param("submission", submissionId)
-                .query(Long.class).single() > 0;
+    /** Every proposal of the Finding, the latest first; {@code downloadable} as for {@link #page}. */
+    List<ProposalView> proposals(UUID findingId, Set<UUID> downloadable) {
+        return jdbc.sql(PROPOSALS).param("finding", findingId).query((rs, row) -> proposal(rs, downloadable)).list();
     }
 
-    /** Every proposal of the Finding, the latest first. */
-    List<ProposalView> proposals(UUID findingId) {
-        return jdbc.sql(PROPOSALS).param("finding", findingId).query((rs, row) -> proposal(rs)).list();
-    }
-
-    /** The Bulk-set batches of the VA Submission, in the order they were made. */
-    List<BatchSummary> batches(UUID submissionId) {
+    /** The Bulk-set batches of the VA Submission, in the order they were made; {@code downloadable} as for {@link #page}. */
+    List<BatchSummary> batches(UUID submissionId, Set<UUID> downloadable) {
         return jdbc.sql(BATCHES).param("submission", submissionId)
                 .query((rs, row) -> new BatchSummary(rs.getObject("batch_id_of", UUID.class),
                         rs.getObject("batch_by", UUID.class),
-                        requiredInstant(rs, "batch_at"), proposal(rs), rs.getInt("members"),
+                        requiredInstant(rs, "batch_at"), proposal(rs, downloadable), rs.getInt("members"),
                         rs.getInt("awaiting_review"), rs.getInt("confirmed"), rs.getInt("disputed"),
                         rs.getInt("changed_since"), rs.getInt("manually_entered")))
                 .list();

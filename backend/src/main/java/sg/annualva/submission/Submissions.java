@@ -463,6 +463,32 @@ public class Submissions {
     }
 
     /**
+     * What the caller may do to a VA Submission they may see ({@link #readTarget}), for a read of what hangs off it (its
+     * files, Findings and Scan Reports). Each such record's Allowed Actions include the VA Submission's answer (ADR 0062
+     * item 3: a report file of a VA Submission In Review cannot be deleted, whatever its own state), so the read asks
+     * this once per request and combines the key its command needs with each record's own rule. The keys are the ones
+     * the VA Submission's own read answers ({@link StepGates#allowed}), by the rules its commands refuse by. A read that
+     * needs {@code edit} alone asks {@link #mayEdit}, which reads less.
+     */
+    @Transactional(readOnly = true)
+    public Allowed allowed(ReadTarget target) {
+        return gates.allowed(store.find(target.submissionId()).orElseThrow(ResourceNotFoundException::new));
+    }
+
+    /**
+     * The {@code edit} key of {@link #allowed} alone, for a read whose records need no other (a VA Submission's files,
+     * which the prepare screen asks for again every few seconds while one is checked): the same rule
+     * ({@link StepGates#mayEdit}, the checks {@link #lockForEdit} and {@link #precheckEdit} make), worked out from the
+     * System and the state only, so neither the VA Cycle nor segregation of duties is read.
+     */
+    @Transactional(readOnly = true)
+    public boolean mayEdit(ReadTarget target) {
+        SubmissionStore.Located located =
+                store.locate(target.submissionId()).orElseThrow(ResourceNotFoundException::new);
+        return gates.mayEdit(located.systemId(), located.state());
+    }
+
+    /**
      * The System a VA Submission belongs to, for a read by a module that keeps something of its own on it (its Findings),
      * by anyone who may see the System; otherwise "not found" (ADR 0013).
      */

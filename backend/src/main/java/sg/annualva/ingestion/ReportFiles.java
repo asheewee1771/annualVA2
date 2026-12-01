@@ -21,8 +21,8 @@ import sg.annualva.audit.AuditLog;
 import sg.annualva.audit.AuditOutcome;
 import sg.annualva.audit.DetailKey;
 import sg.annualva.cycle.CycleCalendar;
+import sg.annualva.finding.FindingView;
 import sg.annualva.finding.Findings;
-import sg.annualva.finding.ProposalView;
 import sg.annualva.finding.ReportType;
 import sg.annualva.finding.ScanReports;
 import sg.annualva.scan.CleanFiles;
@@ -42,6 +42,10 @@ import sg.annualva.web.ResourceNotFoundException;
  * audited in an entry of its own, written before any transaction opens (ADR 0014). Reading a file's status is audited
  * unless the caller is the System's own SMO/Tech Lead, who polls it while the file is scanned and sees no report content;
  * a download is audited for everyone (reviewer-decisions.md, ADR 0021).
+ *
+ * <p>Every file it answers carries its Allowed Actions ({@link ReportFileView.Allowed}, ADR 0062): each key is worked out
+ * by the rule its command here refuses by, a fragment of {@link ReportFileStore}'s guarded statement or a predicate of
+ * {@link ReportFileStore.Row}, with the VA Submission's own answer where the command writes to it ({@link #allowed}).
  */
 @Service
 public class ReportFiles {
@@ -115,7 +119,13 @@ public class ReportFiles {
      * Findings to it and mark the old file superseded ({@link ScanPoller}). A rescan that is rejected changes nothing, and
      * the file can be replaced again. It takes the old file's place, so it is not counted against the Scan Report's 20
      * files. The checks run in the order ownership, the file, the state of the VA Submission, whether the file can be
-     * replaced, then the content; a refusal after the file was found is audited as a refused upload.
+     * replaced (it is parsed and not replaced, then no rescan of it is on its way), then the content; a refusal after the
+     * file was found is audited as a refused upload. Whether it can be replaced is read here from the row
+     * ({@link ReportFileStore.Row#replaceRefusal}), by the fragments the statements that keep the rescan are guarded by:
+     * {@code PARSED_UNREPLACED}, checked again under the file's lock once the rescan is kept, and
+     * {@code HAS_ACTIVE_RESCAN}, which the one-active-rescan index settles for two requests that race. So an empty rescan
+     * of a file that has one on its way is refused as in progress (409), not as empty (400). A file that passes them is in a Scan Report that is uploaded, since a Scan Report's mode
+     * cannot change while it holds a report file (ADR 0030 item 4).
      *
      * @throws ResourceNotFoundException for a VA Submission the caller is not the SMO/Tech Lead of, or a file that is not
      *     one of its own
@@ -128,20 +138,26 @@ public class ReportFiles {
         // A file of another SMO's VA Submission is "not found" here or by the ownership check: the same answer either way.
         ReportFileStore.Row replaced = file(submissionId, fileId);
         Submissions.ReadTarget target = submissions.precheckEdit(submissionId, notEditable(replaced.id()));
-        // Only a machine-readable file is ever PARSED (supporting evidence rests in READY, V13).
-        if (replaced.status() != PipelineStatus.PARSED || replaced.supersededBy() != null) {
-            throw refused(target, replaced.id(), "not-replaceable", HttpStatus.CONFLICT, "file-not-replaceable",
-                    NOT_REPLACEABLE);
-        }
+        replaced.replaceRefusal().ifPresent(why -> {
+            throw switch (why) {
+                case NOT_REPLACEABLE -> refused(target, replaced.id(), "not-replaceable", HttpStatus.CONFLICT,
+                        "file-not-replaceable", NOT_REPLACEABLE);
+                case RESCAN_ON_ITS_WAY -> replaceInProgress(target, replaced.id());
+            };
+        });
         try {
             return quarantinedAndKept(target, replaced.reportType(), FileKind.MACHINE_READABLE, originalName, content,
                     replaced.id());
         } catch (DuplicateKeyException e) {
             // The table lets one rescan of a file be active (not rejected, not deleted) at a time, so two requests that
             // race are settled there too.
-            throw refused(target, replaced.id(), "replace-in-progress", HttpStatus.CONFLICT, "replace-in-progress",
-                    "A rescan of this file is already being checked. Wait for it to finish.");
+            throw replaceInProgress(target, replaced.id());
         }
+    }
+
+    private RejectedRequestException replaceInProgress(Submissions.ReadTarget target, UUID replacedFileId) {
+        return refused(target, replacedFileId, "replace-in-progress", HttpStatus.CONFLICT, "replace-in-progress",
+                "A rescan of this file is already being checked. Wait for it to finish.");
     }
 
     /**
@@ -177,7 +193,7 @@ public class ReportFiles {
                     + "that rescan is deleted. Supporting evidence is kept.");
             case DELETED -> { }
         }
-        int removed = findings.fileDeleted(target, new ProposalView.ReplacedFile(fileId, row.displayName()),
+        int removed = findings.fileDeleted(target, new FindingView.SourceFile(fileId, row.displayName()),
                 row.uploadedAt());
         audit.record(actor.attribute(AuditEvent.of(AuditAction.FILE_DELETED, AuditOutcome.SUCCESS))
                 .onSystem(target.systemId()).onSubmission(submissionId).with(DetailKey.FILE_ID, fileId)
@@ -202,7 +218,7 @@ public class ReportFiles {
         try {
             UUID id = Objects.requireNonNull(transaction.execute(status -> keep(target, reportType, kind,
                     displayName(originalName), content.length, held, replacesId)));
-            return view(id);
+            return view(target, id);
         } catch (RuntimeException e) {
             // Nothing was recorded, so nothing may stay in quarantine.
             scan.discard(held.key());
@@ -217,7 +233,8 @@ public class ReportFiles {
         List<ReportFileStore.Row> rows = store.ofSubmission(submissionId);
         var stages = store.stages(rows.stream().map(ReportFileStore.Row::id).toList());
         auditView(target, null, rows.size());
-        return rows.stream().map(row -> view(row, stages.getOrDefault(row.id(), List.of()))).toList();
+        Standing standing = standing(target);
+        return rows.stream().map(row -> view(row, stages.getOrDefault(row.id(), List.of()), standing)).toList();
     }
 
     /** One file's pipeline status. The file must belong to the VA Submission in the path, else it is not found. */
@@ -226,7 +243,7 @@ public class ReportFiles {
         Submissions.ReadTarget target = submissions.readTarget(submissionId);
         ReportFileStore.Row row = file(submissionId, fileId);
         auditView(target, fileId, 1);
-        return view(row, store.stages(List.of(fileId)).getOrDefault(fileId, List.of()));
+        return view(row, store.stages(List.of(fileId)).getOrDefault(fileId, List.of()), standing(target));
     }
 
     /**
@@ -283,7 +300,12 @@ public class ReportFiles {
         return facts.view(fileId);
     }
 
-    /** A file of this VA Submission that was parsed; any other is "not found": only a parsed file says anything of a scan. */
+    /**
+     * A file of this VA Submission that was parsed; any other is "not found": only a parsed file says anything of a scan.
+     * This is the rule of the read ({@link #metadata}), which a replaced file passes too, and so it stays apart from
+     * {@code PARSED_UNREPLACED}, the rule the confirmation is refused by and {@code allowed.confirm} reads; that one
+     * implies it, so the two cannot disagree.
+     */
     private ReportFileStore.Row parsedFile(UUID submissionId, UUID fileId) {
         ReportFileStore.Row row = file(submissionId, fileId);
         if (row.status() != PipelineStatus.PARSED) {
@@ -311,7 +333,9 @@ public class ReportFiles {
 
     /**
      * The bytes of a file that passed every stage, for anyone who may see its System. A file that is not clean yet, one
-     * that was rejected and one the caller may not see are all "not found". The caller is checked and the download audited
+     * that was rejected and one the caller may not see are all "not found"; one whose content was disposed of is 410
+     * {@code disposed}, audited. Both are {@link ReportFileStore.Row#downloadRefusal}, the rule a file's
+     * {@code allowed.download} reads. The caller is checked and the download audited
      * in a short transaction of its own, which has ended before the bytes (up to 50 MB) are read from the store, so a slow
      * download never holds a pooled connection; the entry is therefore written before anything is served.
      */
@@ -328,21 +352,26 @@ public class ReportFiles {
     private Grant grantDownload(UUID submissionId, UUID fileId) {
         Submissions.ReadTarget target = submissions.readTarget(submissionId);
         ReportFileStore.Row row = file(submissionId, fileId);
-        String cleanKey = row.cleanKey();
-        if (!row.status().viewable() || cleanKey == null) {
-            throw new ResourceNotFoundException();
-        }
-        if (row.contentDisposedAt() != null) {
-            audit.recordIndependently(actor.attribute(AuditEvent.of(AuditAction.FILE_DOWNLOADED, AuditOutcome.REFUSED))
-                    .onSystem(target.systemId()).onSubmission(submissionId).with(DetailKey.FILE_ID, fileId)
-                    .with(DetailKey.REASON, "disposed"));
-            throw new RejectedRequestException(HttpStatus.GONE, "disposed",
-                    "This file was superseded and its content has been disposed of under the retention rules. Its "
-                            + "record is kept; download the file that replaced it.");
-        }
+        row.downloadRefusal().ifPresent(why -> {
+            throw switch (why) {
+                case NOT_ACCEPTED -> new ResourceNotFoundException();
+                case DISPOSED -> disposed(target, fileId);
+            };
+        });
         audit.record(actor.attribute(AuditEvent.of(AuditAction.FILE_DOWNLOADED, AuditOutcome.SUCCESS))
                 .onSystem(target.systemId()).onSubmission(submissionId).with(DetailKey.FILE_ID, fileId));
-        return new Grant(downloadName(row), cleanKey);
+        // A file that passed every stage holds its clean copy: downloadRefusal has just said so.
+        return new Grant(downloadName(row), Objects.requireNonNull(row.cleanKey()));
+    }
+
+    /** A refused download of a file whose content was disposed of, audited in an entry of its own. */
+    private RejectedRequestException disposed(Submissions.ReadTarget target, UUID fileId) {
+        audit.recordIndependently(actor.attribute(AuditEvent.of(AuditAction.FILE_DOWNLOADED, AuditOutcome.REFUSED))
+                .onSystem(target.systemId()).onSubmission(target.submissionId()).with(DetailKey.FILE_ID, fileId)
+                .with(DetailKey.REASON, "disposed"));
+        return new RejectedRequestException(HttpStatus.GONE, "disposed",
+                "This file was superseded and its content has been disposed of under the retention rules. Its "
+                        + "record is kept; download the file that replaced it.");
     }
 
     /**
@@ -445,18 +474,61 @@ public class ReportFiles {
         return new RejectedRequestException(status, type, detail);
     }
 
-    private ReportFileView view(UUID id) {
+    /** The file a command has just kept, as its caller reads it now. */
+    private ReportFileView view(Submissions.ReadTarget target, UUID id) {
         ReportFileStore.Row row = store.find(id).orElseThrow(ResourceNotFoundException::new);
-        return view(row, store.stages(List.of(id)).getOrDefault(id, List.of()));
+        return view(row, store.stages(List.of(id)).getOrDefault(id, List.of()), standing(target));
     }
 
-    private static ReportFileView view(ReportFileStore.Row row, List<ReportFileStore.Stage> stages) {
+    private static ReportFileView view(ReportFileStore.Row row, List<ReportFileStore.Stage> stages, Standing standing) {
         RejectCode code = row.rejectCode();
         return new ReportFileView(row.id(), row.submissionId(), row.reportType(), row.kind(), row.displayName(),
                 row.sizeBytes(), row.uploadSha256(), row.status(), code, code == null ? null : code.message(), row.scanAttempts(),
                 row.detectedFormat(), row.uploadedAt(), row.replacesId(), row.supersededBy(), row.supersededByLiveRescan(),
                 row.contentDisposedAt(),
-                stages.stream().map(stage -> new ReportFileView.Stage(stage.status(), stage.at())).toList());
+                stages.stream().map(stage -> new ReportFileView.Stage(stage.status(), stage.at())).toList(),
+                allowed(row, standing));
+    }
+
+    /**
+     * What the caller may do to the VA Submission's files as a whole, worked out once per request and combined with each
+     * file's own rule (ADR 0062 item 3).
+     *
+     * @param edit the VA Submission's {@code allowed.edit}: the checks {@link Submissions#lockForEdit} makes, which every
+     *     write to a file passes first
+     * @param smoTechLead whether the caller is the System's SMO/Tech Lead, who alone requests an Exemption or proposes a
+     *     Finding Status and so names a file as evidence ({@link AccessGuard#scope}, which both requests ask)
+     */
+    private record Standing(boolean edit, boolean smoTechLead) {}
+
+    private Standing standing(Submissions.ReadTarget target) {
+        return new Standing(submissions.mayEdit(target), guard.scope(Need.SUBMIT).contains(target.systemId()));
+    }
+
+    /**
+     * A file's Allowed Actions (ADR 0062 items 2, 3 and 6): each key is the rule its command refuses by, read from the
+     * row, and the VA Submission's {@code edit} where that command writes to the VA Submission.
+     * <ul>
+     *   <li>{@code replace}: {@link #replace}'s {@link ReportFileStore.Row#replaceRefusal}, over
+     *       {@code PARSED_UNREPLACED} and {@code HAS_ACTIVE_RESCAN}.
+     *   <li>{@code delete}: {@link #delete}'s guarded statement, {@code DELETABLE}.
+     *   <li>{@code download}: {@link #content}'s {@link ReportFileStore.Row#downloadRefusal}; anyone who reads the file
+     *       may see its System, which is all the download asks of the caller.
+     *   <li>{@code confirm}: {@link #confirmMetadata}'s guarded statement, {@code PARSED_UNREPLACED}.
+     *   <li>{@code useAsEvidence}: {@link ReportFileStore.Row#readyEvidence}, which {@link ReadyEvidence} answers the
+     *       Exemption request and the Risk Accepted proposal by, for the SMO/Tech Lead who makes them. The VA Submission's
+     *       part differs between the two (a proposal needs {@code edit}; an Exemption is requested In Review too), so it
+     *       is each request's own key and not part of this one.
+     * </ul>
+     */
+    private static ReportFileView.Allowed allowed(ReportFileStore.Row row, Standing standing) {
+        boolean edit = standing.edit();
+        return new ReportFileView.Allowed(
+                edit && row.replaceRefusal().isEmpty(),
+                edit && row.deletable(),
+                row.downloadRefusal().isEmpty(),
+                edit && row.parsedUnreplaced(),
+                standing.smoTechLead() && row.readyEvidence());
     }
 
     /**

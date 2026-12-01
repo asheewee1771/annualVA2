@@ -4,7 +4,7 @@ import {
   proposeStatus,
   type Finding,
   type FindingStatus,
-  type SourceFile,
+  type ReplacedFile,
 } from "../../api/findings.ts";
 import { ApiError, type Problem } from "../../api/problem.ts";
 import { fetchReportFileContent, type ReportFile } from "../../api/reportFiles.ts";
@@ -89,22 +89,23 @@ function ProposalForm({
 }
 
 /**
- * The file a rescan replaced, where a Finding the rescan proposed Remediated was last reported (story 39): its name, as
- * text, and a download through the file endpoint, so the Cyber Manager can check what the old scan said. A deleted file
- * (ticket 60) is named only: it can no longer be downloaded.
+ * The file a rescan replaced or a deletion removed, where a Finding proposed Remediated for it was last reported (story
+ * 39): its name, as text, and a download through the file endpoint, so what the old scan said can be checked. The
+ * download is offered only when the server's `allowed.download` is true (ADR 0062); a file that was deleted (ticket 60),
+ * or whose content was disposed of, is named only.
  */
-function ReplacedFile({
+function LastReportedIn({
   submissionId,
   file,
-  deleted,
   onProblem,
 }: {
   submissionId: string;
-  file: SourceFile;
-  deleted: boolean;
+  file: ReplacedFile;
   onProblem: (problem: Problem | undefined) => void;
 }) {
-  if (deleted) return <p className="muted">Last reported in {file.name}, which was deleted</p>;
+  if (!file.allowed.download) {
+    return <p className="muted">Last reported in {file.name}, which can no longer be downloaded</p>;
+  }
   async function save() {
     onProblem(undefined);
     try {
@@ -146,12 +147,7 @@ function StatusCell({ submissionId, finding }: { submissionId: string; finding: 
       <ProposedAsMark proposal={proposal} />
       <p className="muted finding-detail">{proposalDetail(proposal)}</p>
       {proposal.replacedFile ? (
-        <ReplacedFile
-          submissionId={submissionId}
-          file={proposal.replacedFile}
-          deleted={proposal.proposedAs === "FILE_DELETED"}
-          onProblem={setProblem}
-        />
+        <LastReportedIn submissionId={submissionId} file={proposal.replacedFile} onProblem={setProblem} />
       ) : null}
       {problem ? <ErrorPanel problem={problem} /> : null}
     </td>

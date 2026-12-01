@@ -26,14 +26,33 @@ import sg.annualva.finding.ReportType;
  * @param contentDisposedAt when an approved disposal deleted a superseded file's content once its VA Submission was
  *     Endorsed (ticket 49); the record stays and a download answers 410 {@code disposed}. Null while the content is held
  * @param stages the order the file went through its stages, one entry each time it entered a status
+ * @param allowed what the caller may do to the file now (ADR 0062)
  */
 public record ReportFileView(
         UUID id, UUID submissionId, ReportType reportType, FileKind kind, String name, long sizeBytes,
         String uploadSha256, PipelineStatus status, @Nullable RejectCode rejectCode, @Nullable String message, int scanAttempts,
         @Nullable String detectedFormat, Instant uploadedAt, @Nullable UUID replacesId, @Nullable UUID supersededBy,
         boolean supersededByLiveRescan, @Nullable Instant contentDisposedAt,
-        List<Stage> stages) {
+        List<Stage> stages, Allowed allowed) {
 
     /** One status the file entered, and when (UTC). */
     public record Stage(PipelineStatus status, Instant at) {}
+
+    /**
+     * The file's Allowed Actions for the caller (ADR 0062 items 1, 3 and 6): each key is true when its command would not
+     * be refused for any reason the server knows when the file is read, worked out by the rule that command refuses by
+     * and, where the command writes to the VA Submission, the VA Submission's own {@code edit}. A key never promises
+     * success: the command still decides.
+     *
+     * @param replace a rescan may replace it: the VA Submission's {@code edit}, its Findings were read, no rescan has
+     *     replaced it and none is on its way
+     * @param delete it may be deleted: {@code edit}, and it is a report file that no live rescan supersedes
+     * @param download its content is served, to anyone who may see it: it passed every stage and was not disposed of
+     * @param confirm its scan date and target may be confirmed or corrected: {@code edit}, its Findings were read and no
+     *     rescan has replaced it
+     * @param useAsEvidence the System's SMO/Tech Lead may name it as an Exemption's evidence file or a Risk Accepted
+     *     approval memo: supporting evidence that passed every stage. Whether the request or the proposal that names it
+     *     may be made is that action's own key, not this one
+     */
+    public record Allowed(boolean replace, boolean delete, boolean download, boolean confirm, boolean useAsEvidence) {}
 }

@@ -26,15 +26,17 @@ public class ReworkQueues {
 
     private final ReworkQueueStore queue;
     private final FindingStore findings;
+    private final ReportFileDownloads downloads;
     private final Submissions submissions;
     private final AccessGuard guard;
     private final AuditActor actor;
     private final AuditLog audit;
 
-    ReworkQueues(ReworkQueueStore queue, FindingStore findings, Submissions submissions, AccessGuard guard,
-            AuditActor actor, AuditLog audit) {
+    ReworkQueues(ReworkQueueStore queue, FindingStore findings, ReportFileDownloads downloads, Submissions submissions,
+            AccessGuard guard, AuditActor actor, AuditLog audit) {
         this.queue = queue;
         this.findings = findings;
+        this.downloads = downloads;
         this.submissions = submissions;
         this.guard = guard;
         this.actor = actor;
@@ -51,7 +53,8 @@ public class ReworkQueues {
     public ReworkQueue queue(UUID submissionId, int page, int size) {
         UUID systemId = submissions.systemOf(submissionId);
         guard.requireSystem(systemId, Need.SUBMIT);
-        List<ReworkQueueStore.Queued> queued = queue.page(submissionId, size, (long) page * size);
+        List<ReworkQueueStore.Queued> queued =
+                queue.page(submissionId, size, (long) page * size, downloads.downloadable(submissionId));
         Map<UUID, List<FindingView.SourceFile>> sources =
                 findings.sources(queued.stream().map(each -> each.row().id()).toList());
         List<ReworkQueue.Item> items = queued.stream()

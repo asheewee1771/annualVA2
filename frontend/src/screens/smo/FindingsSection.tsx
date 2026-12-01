@@ -324,7 +324,8 @@ export function FindingsSection({
     findings.reload();
     readiness.reload();
   };
-  const memos = ofThisSubmission.filter((file) => file.kind === "EVIDENCE" && file.status === "READY");
+  // Which files may be named as an approval memo is the server's (`allowed.useAsEvidence`, ADR 0062).
+  const memos = ofThisSubmission.filter((file) => file.allowed.useAsEvidence);
   useClampedPage(findings.data, page, setPage);
   // After a batch is applied the bulk bar goes away; the focus goes to the heading, above the new counts.
   const heading = useRef<HTMLHeadingElement>(null);

@@ -44,10 +44,17 @@ export interface Proposal {
   proposedAs: "SMO" | "RESCAN" | "FILE_DELETED";
   /**
    * For a rescan's or a deletion's proposal, where the Finding was last reported: the file the rescan replaced, which is
-   * kept and downloaded like any file, or the deleted file, which can no longer be downloaded; null for every other
-   * proposal.
+   * kept and downloaded like any file, or the deleted file; null for every other proposal.
    */
-  replacedFile: SourceFile | null;
+  replacedFile: ReplacedFile | null;
+}
+
+/**
+ * The file a proposal names as replaced. Whether it can still be downloaded is the server's Allowed Action (ADR 0062):
+ * false once the file was deleted or its content disposed of.
+ */
+export interface ReplacedFile extends SourceFile {
+  allowed: { download: boolean };
 }
 
 /** An uploaded Scan Report file a Finding was read from. */

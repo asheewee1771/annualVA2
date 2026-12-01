@@ -15,6 +15,7 @@ import sg.annualva.audit.AuditLog;
 import sg.annualva.audit.AuditOutcome;
 import sg.annualva.audit.DetailKey;
 import sg.annualva.cycle.CycleCalendar;
+import sg.annualva.submission.EvidenceFiles;
 import sg.annualva.submission.Submissions;
 import sg.annualva.web.RejectedRequestException;
 import sg.annualva.web.ResourceNotFoundException;
@@ -40,16 +41,18 @@ class Proposals {
 
     private final FindingStore store;
     private final Submissions submissions;
+    private final EvidenceFiles evidence;
     private final CycleCalendar calendar;
     private final CurrentUser user;
     private final AuditActor actor;
     private final AuditLog audit;
     private final Clock clock;
 
-    Proposals(FindingStore store, Submissions submissions, CycleCalendar calendar, CurrentUser user, AuditActor actor,
-            AuditLog audit, Clock clock) {
+    Proposals(FindingStore store, Submissions submissions, EvidenceFiles evidence, CycleCalendar calendar,
+            CurrentUser user, AuditActor actor, AuditLog audit, Clock clock) {
         this.store = store;
         this.submissions = submissions;
+        this.evidence = evidence;
         this.calendar = calendar;
         this.user = user;
         this.actor = actor;
@@ -96,7 +99,8 @@ class Proposals {
     ProposalFields.Parsed fields(Submissions.EditTarget target, ProposalRequest request) {
         ProposalFields.Parsed fields = ProposalFields.parse(request, calendar.today());
         UUID memo = fields.approvalMemoFileId();
-        if (memo != null && !store.isReadyEvidence(memo, target.submissionId())) {
+        // The one rule an Exemption's evidence file is checked by, and a file's allowed.useAsEvidence reads (ADR 0062).
+        if (memo != null && !evidence.isReadyEvidence(target.submissionId(), memo)) {
             throw RejectedRequestException.invalidField("approvalMemoFileId",
                     "The field 'approvalMemoFileId' must be a supporting evidence file of this VA Submission that has finished its checks.");
         }
@@ -118,9 +122,9 @@ class Proposals {
      *     deleted ({@link #deletion}); null for the caller's own proposals
      */
     record Proposer(
-            UUID id, ProposedAs as, @Nullable UUID rescanFileId, ProposalView.@Nullable ReplacedFile replacedFile) {
+            UUID id, ProposedAs as, @Nullable UUID rescanFileId, FindingView.@Nullable SourceFile replacedFile) {
 
-        static Proposer rescan(UUID uploadedBy, UUID rescanFileId, ProposalView.ReplacedFile replacedFile) {
+        static Proposer rescan(UUID uploadedBy, UUID rescanFileId, FindingView.SourceFile replacedFile) {
             return new Proposer(uploadedBy, ProposedAs.RESCAN, rescanFileId, replacedFile);
         }
     }
@@ -134,7 +138,7 @@ class Proposals {
      * The SMO/Tech Lead of the current request, who deleted a report file (ticket 60): the proposals are made as
      * FILE_DELETED and name the deleted file, where their Findings were last reported.
      */
-    Proposer deletion(ProposalView.ReplacedFile deletedFile) {
+    Proposer deletion(FindingView.SourceFile deletedFile) {
         return new Proposer(user.id(), ProposedAs.FILE_DELETED, null, deletedFile);
     }
 
@@ -144,12 +148,15 @@ class Proposals {
      * {@code finding_status} and {@code proposed_as}, then {@code batch_id} for a Bulk-set, {@code file_id} for an
      * approval memo, and {@code rescan_file_id} and {@code replaced_file_id} for a rescan: each key means one thing.
      *
-     * @return the proposals as they were kept
+     * <p>It answers no view: a proposal is read back through the reads, which alone say what may be done with the file
+     * it names ({@link ProposalView.ReplacedFile}).
+     *
+     * @return the proposals' ids in the order the Findings were named, and when they were made
      */
-    List<ProposalView> write(UUID submissionId, UUID systemId, List<UUID> findingIds, ProposalFields.Parsed fields,
+    Kept write(UUID submissionId, UUID systemId, List<UUID> findingIds, ProposalFields.Parsed fields,
             @Nullable UUID batchId, Proposer by) {
         Instant now = clock.instant();
-        ProposalView.ReplacedFile replaced = by.replacedFile();
+        FindingView.SourceFile replaced = by.replacedFile();
         List<UUID> proposalIds = store.propose(findingIds, fields, batchId, by.as(),
                 replaced == null ? null : replaced.id(), by.id(), now);
         UUID memo = fields.approvalMemoFileId();
@@ -163,11 +170,22 @@ class Proposals {
             proposed = withId(proposed, DetailKey.RESCAN_FILE_ID, by.rescanFileId());
             audit.record(withId(proposed, DetailKey.REPLACED_FILE_ID, replaced == null ? null : replaced.id()));
         }
-        return proposalIds.stream()
-                .map(id -> new ProposalView(id, fields.status(), fields.evidence(), fields.justification(),
-                        fields.reason(), fields.approverName(), fields.approverRole(), memo, fields.plan(),
-                        fields.targetDate(), now, batchId, by.as(), replaced))
-                .toList();
+        return new Kept(proposalIds, now);
+    }
+
+    /** What {@link #write} kept: the proposals' ids, in the order the Findings were named, and when they were made. */
+    record Kept(List<UUID> proposalIds, Instant at) {}
+
+    /**
+     * The caller's own proposal for one Finding, kept by {@link #write} and answered as a read gives it: the SMO/Tech
+     * Lead's proposal for one Finding is in no batch and names no replaced file ({@link #caller}).
+     */
+    ProposalView writeOwn(Submissions.EditTarget target, UUID findingId, ProposalFields.Parsed fields) {
+        Proposer own = caller();
+        Kept kept = write(target.submissionId(), target.systemId(), List.of(findingId), fields, null, own);
+        return new ProposalView(kept.proposalIds().getFirst(), fields.status(), fields.evidence(),
+                fields.justification(), fields.reason(), fields.approverName(), fields.approverRole(),
+                fields.approvalMemoFileId(), fields.plan(), fields.targetDate(), kept.at(), null, own.as(), null);
     }
 
     private AuditEvent attributed(AuditEvent event, Proposer by) {

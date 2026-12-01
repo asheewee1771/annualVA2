@@ -8,7 +8,7 @@ type Phase = "idle" | "confirming" | "returning";
  * puts the first button back with the focus on it; after a delete that succeeded the caller moves the focus, since this
  * row is about to go. The caller sends the request, shows what the server answered and says whether it deleted; while
  * it is on its way both buttons wait. Sit it inside {@link Editable}, so it is disabled once the VA Submission is
- * submitted.
+ * submitted, or offer it from the record's `allowed.delete`, as a report file's is (ADR 0062).
  */
 export function ConfirmDelete({
   name,

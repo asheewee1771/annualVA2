@@ -66,6 +66,25 @@ export const EVIDENCE_UPLOAD_LIMITS: readonly EvidenceLimit[] = [
   { label: "HTML", maxBytes: 10 * MEGABYTE, extensions: [".html", ".htm"], mimeType: "text/html" },
 ];
 
+/**
+ * What the signed-in person may do to a file now (its Allowed Actions, ADR 0062), worked out by the server from the rule
+ * each command refuses by, the VA Submission's own answer included: a file of a VA Submission In Review can be neither
+ * replaced, deleted nor confirmed. A screen offers a control only when its key is true; the command still decides.
+ */
+export interface ReportFileAllowed {
+  /** Replace it with a rescan. */
+  replace: boolean;
+  delete: boolean;
+  download: boolean;
+  /** Confirm or correct its scan date and target. */
+  confirm: boolean;
+  /**
+   * Name it as evidence: an Exemption's evidence file or a Risk Accepted approval memo. Whether the request or the
+   * proposal that names it may be made is that action's own key.
+   */
+  useAsEvidence: boolean;
+}
+
 /** A Scan Report file as the server reports it. Nothing in it comes from the file's content. */
 export interface ReportFile {
   id: string;
@@ -98,6 +117,7 @@ export interface ReportFile {
    * record stays, and the content can no longer be downloaded. Null while the content is held.
    */
   contentDisposedAt: string | null;
+  allowed: ReportFileAllowed;
 }
 
 const files = (submissionId: string): string => `/api/submissions/${encodeURIComponent(submissionId)}/files`;
