@@ -619,7 +619,7 @@ export function ScanReportCard({
       {mode ? (
         <Editable>
           <ScanReportModeForm
-            key={`${mode.mode}|${mode.justification ?? ""}`}
+            key={`${mode.mode}|${mode.justification ?? ""}|${mode.allowedModes.join(",")}|${mode.allowed.changeMode}`}
             submissionId={submissionId}
             report={report}
             current={mode}
