@@ -25,3 +25,5 @@ Supporting evidence stays uploadable in every mode while `allowed.edit` holds.
 ## Comments
 
 **2026-11-28, raised and approved:** part of ADR 0062 (architecture review candidate 2).
+
+**2026-12-02, build note:** `changeMode` governs choosing another mode (`report-not-empty`). The command accepts the mode a Scan Report already has whatever it holds, so a justification rewrite follows `allowed.edit` alone, and the form disables the mode choice, not Save, while `changeMode` is false.
