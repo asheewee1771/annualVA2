@@ -170,7 +170,7 @@ public class Reviews {
         ReviewFields.Parsed fields = ReviewFields.ofJustification(request);
         // A Scan Report with no row was never written to, so it is uploaded: nothing to review either way.
         Optional<ReviewStore.LockedSlot> slot = store.lockSlot(target, type);
-        if (slot.isEmpty() || slot.get().mode() != ReportMode.NOT_APPLICABLE) {
+        if (slot.isEmpty() || !slot.get().mode().hasJustificationToReview()) {
             audit.recordIndependently(target.refused().with(DetailKey.REASON, "not-reviewable"));
             throw new RejectedRequestException(HttpStatus.CONFLICT, "not-reviewable",
                     "Only a Scan Report marked not applicable has a justification to review; its Findings are "

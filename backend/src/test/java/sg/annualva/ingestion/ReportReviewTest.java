@@ -201,7 +201,7 @@ class ReportReviewTest extends ReviewSeam1 {
         assertThat(away.get("justificationVersion").asInt()).isEqualTo(seen + 1);
         assertThat(back.get("justificationVersion").asInt()).as("marked not applicable again").isEqualTo(seen + 2);
         assertThat(back.get("reviewState").asString()).isEqualTo("PENDING");
-        assertThat(report(cm, sub, BURP_SUITE)).as("as read back").isEqualTo(back);
+        assertThat(report(draft.smo(), sub, BURP_SUITE)).as("as read back").isEqualTo(back);
     }
 
     @Test

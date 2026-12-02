@@ -4,8 +4,10 @@ import static sg.annualva.jdbc.Timestamps.utc;
 
 import java.time.Instant;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -51,15 +53,23 @@ class ScanReportStore {
     private static final String LOCK_EXCLUSIVE = SLOT_COLUMNS + "FOR UPDATE";
 
     /**
-     * Whether the Scan Report holds anything a mode change would leave behind: a report file that was not rejected (on
-     * its way through the checks, parsed or superseded) and not deleted, or a Finding (ADR 0030 item 4, ADR 0061 item 5).
-     * A superseded file counts until it is deleted itself. Supporting evidence is not a report. A live file is one of the
-     * {@code report_file_live} view, the one definition (ticket 68, ADR 0061 item 8).
+     * The Scan Reports of a VA Submission that hold anything a mode change would leave behind: a report file that was not
+     * rejected (on its way through the checks, parsed or superseded) and not deleted, or a Finding (ADR 0030 item 4, ADR
+     * 0061 item 5). A superseded file counts until it is deleted itself. Supporting evidence is not a report. A live file
+     * is one of the {@code report_file_live} view, the one definition (ticket 68, ADR 0061 item 8). One fragment, with its
+     * own parentheses, that the mode command asks about one Scan Report ({@link #hasContent}) and the Scan Reports' read
+     * asks about all three ({@link #holdingContent}), so the key {@code allowed.changeMode} and the refusal
+     * {@code report-not-empty} cannot differ.
      */
+    private static final String HOLDING_CONTENT =
+            "(SELECT report_type FROM report_file_live WHERE submission_id = :submission "
+            + "AND kind = 'MACHINE_READABLE' AND reject_code IS NULL "
+            + "UNION SELECT report_type FROM finding WHERE submission_id = :submission)";
+
     private static final String HAS_CONTENT =
-            "SELECT EXISTS (SELECT 1 FROM report_file_live WHERE submission_id = :submission AND report_type = :type "
-            + "AND kind = 'MACHINE_READABLE' AND reject_code IS NULL) "
-            + "OR EXISTS (SELECT 1 FROM finding WHERE submission_id = :submission AND report_type = :type)";
+            "SELECT EXISTS (SELECT 1 FROM " + HOLDING_CONTENT + " held WHERE held.report_type = :type)";
+
+    private static final String HOLDING = "SELECT report_type FROM " + HOLDING_CONTENT + " held";
 
     /**
      * Writes the mode, the justification, its review and its version, all decided by {@link ScanReports#setMode} from the
@@ -109,6 +119,14 @@ class ScanReportStore {
     boolean hasContent(UUID submissionId, ReportType type) {
         return jdbc.sql(HAS_CONTENT).param("submission", submissionId).param("type", type.name())
                 .query(Boolean.class).single();
+    }
+
+    /** The Scan Reports of the VA Submission that hold a report file or a Finding ({@link #HOLDING_CONTENT}). */
+    Set<ReportType> holdingContent(UUID submissionId) {
+        Set<ReportType> holding = EnumSet.noneOf(ReportType.class);
+        jdbc.sql(HOLDING).param("submission", submissionId).query((rs, row) -> ReportType.valueOf(rs.getString(1)))
+                .list().forEach(holding::add);
+        return holding;
     }
 
     /** Writes the mode of a Scan Report whose row the caller holds ({@link #lock}). */
