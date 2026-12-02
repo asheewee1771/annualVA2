@@ -16,21 +16,23 @@ import { ReviewForm } from "./ReviewForm.tsx";
 import { FinishReview } from "./FinishReview.tsx";
 import { ReviewSessionContext, useReviewSession, type ReviewSession } from "./reviewSession.ts";
 
-/** The Scan Reports marked not applicable: each justification, clearly marked, with its review and Confirm and Dispute. */
+/**
+ * The Scan Reports marked not applicable: each justification, clearly marked, with its review and, where the server's
+ * `allowed.reviewJustification` for it is true, Confirm and Dispute.
+ */
 function ReviewedJustifications({ reports }: { reports: readonly ScanReportMode[] }) {
-  const { submissionId, reviewable, classification, reviewed } = useReviewSession();
-  const reviewForm = (report: ScanReportMode) => (
-    <ReviewForm
-      idPrefix={`review-${report.reportType}`}
-      subject={`the not-applicable justification of ${reportTitle(report.reportType)}`}
-      classification={classification}
-      send={(input) => reviewScanReport(submissionId, report.reportType, report.justificationVersion, input)}
-      onReviewed={reviewed}
-    />
-  );
-  return (
-    <NotApplicableSection id="review-not-applicable" reports={reports} controls={reviewable ? reviewForm : undefined} />
-  );
+  const { submissionId, classification, reviewed } = useReviewSession();
+  const reviewForm = (report: ScanReportMode) =>
+    report.allowed.reviewJustification ? (
+      <ReviewForm
+        idPrefix={`review-${report.reportType}`}
+        subject={`the not-applicable justification of ${reportTitle(report.reportType)}`}
+        classification={classification}
+        send={(input) => reviewScanReport(submissionId, report.reportType, report.justificationVersion, input)}
+        onReviewed={reviewed}
+      />
+    ) : null;
+  return <NotApplicableSection id="review-not-applicable" reports={reports} controls={reviewForm} />;
 }
 
 type FindingsView = "all" | "changed";
@@ -106,7 +108,7 @@ function SubmissionHeading({ submission }: { submission: Resource<Submission> })
  * their members grouped under them and Confirm batch or Dispute batch for each (story 51), and every other Finding, each
  * with what was proposed and Confirm or Dispute with a comment. Manually Entered Findings and not-applicable Scan Reports
  * are clearly marked (story 52). The controls show only where the server's `allowed.review` is true (ADR 0062): the
- * VA Submission's for the justification, the return and Finish review, each Finding's and each batch's own for theirs;
+ * VA Submission's for the return and Finish review, each Finding's, each batch's and each justification's own for theirs;
  * otherwise the screen says why there are none ({@link WhyNoReviewControls}). The server still decides every refusal,
  * and the screen shows its problem. Everything a person typed is shown as text. After a
  * return, the Changed since last review filter narrows the Findings to those proposed again since (story 56).
@@ -117,9 +119,8 @@ export function ReviewScreen({ submissionId, classification }: { submissionId: s
   const [refreshKey, setRefreshKey] = useState(0);
   const submission = useResource(loadSubmission, refreshKey);
   const reports = useResource(loadReports, refreshKey);
-  // The controls that belong to no single record (the justification's, the return, Finish review) show only when the
-  // server says this person may review the VA Submission now; a Finding's and a batch's own `allowed.review` decide theirs
-  // (ADR 0062).
+  // The controls that belong to no single record (the return, Finish review) show only when the server says this person
+  // may review the VA Submission now; a Finding's, a batch's and a justification's own keys decide theirs (ADR 0062).
   const reviewable = submission.data?.allowed.review ?? false;
   const reviewed = useCallback(() => setRefreshKey((n) => n + 1), []);
   const [view, setView] = useState<FindingsView>("all");
