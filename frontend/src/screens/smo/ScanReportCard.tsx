@@ -481,13 +481,16 @@ function FileList({
 
 /**
  * The files of one kind, each with its status, and the control to add more; a problem shows beside the control. Below the
- * report files (outside their live region), the scan date and target of each one whose findings were read.
+ * report files (outside their live region), the scan date and target of each one whose findings were read. Report files
+ * are added only where the Scan Report's `allowed.uploadReportFiles` says so (`uploadReportFiles`); supporting evidence
+ * goes in every mode, as long as the VA Submission may be changed ({@link Editable}).
  */
 function FileSection({
   submissionId,
   report,
   kind,
   files,
+  uploadReportFiles,
   classification,
   onChanged,
   onScanDateConfirmed,
@@ -496,6 +499,7 @@ function FileSection({
   report: ScanReport;
   kind: FileKind;
   files: readonly ReportFile[];
+  uploadReportFiles: boolean;
   classification: string;
   onChanged: () => void;
   onScanDateConfirmed: () => void;
@@ -507,6 +511,16 @@ function FileSection({
   // Read from the latest list, so a file that may no longer be replaced closes its form.
   const replacing = files.find((file) => file.id === replacingId && file.allowed.replace);
   const evidence = kind === "EVIDENCE";
+  const uploadForm = (
+    <UploadForm
+      submissionId={submissionId}
+      report={report}
+      kind={kind}
+      classification={classification}
+      onUploaded={onChanged}
+      onProblem={setProblem}
+    />
+  );
   return (
     <>
       <h4 ref={heading} tabIndex={-1}>
@@ -555,26 +569,18 @@ function FileSection({
         classification={classification}
         onConfirmed={onScanDateConfirmed}
       />
-      <Editable>
-        <UploadForm
-          submissionId={submissionId}
-          report={report}
-          kind={kind}
-          classification={classification}
-          onUploaded={onChanged}
-          onProblem={setProblem}
-        />
-      </Editable>
+      {evidence ? <Editable>{uploadForm}</Editable> : uploadReportFiles ? uploadForm : null}
     </>
   );
 }
 
 /**
- * One Scan Report (stories 20, 22, 23, 24, 25, 27 and 39): how it is provided, then its machine-readable files when it is
- * uploaded, the form to enter a Finding by hand when its tool cannot export one, and, in every mode, its supporting
- * evidence. Each file shows its pipeline status and, for a rejected one, the plain message the server gave, with the
- * control to add more; a report file is replaced with a rescan, deleted, downloaded, and its scan date and target
- * confirmed or corrected, where its Allowed Actions say so (ADR 0062).
+ * One Scan Report (stories 20, 22, 23, 24, 25, 27 and 39): how it is provided, then its machine-readable files, the form
+ * to enter a Finding by hand when its tool cannot export one, and, in every mode, its supporting evidence. Each control
+ * is offered where the Scan Report's Allowed Actions say so: the report files' upload (`uploadReportFiles`), the Finding's
+ * form (`enterFindings`) and the choice of mode (`changeMode`, in the form). Each file shows its pipeline status and, for a
+ * rejected one, the plain message the server gave; a report file is replaced with a rescan, deleted, downloaded, and its
+ * scan date and target confirmed or corrected, where its own Allowed Actions say so (ADR 0062).
  * Several files make one Scan Report. Evidence is never shown in the page: it is only offered as a download.
  */
 export function ScanReportCard({
@@ -600,8 +606,12 @@ export function ScanReportCard({
   /** A scan date and target were confirmed: the age of the files is asked for again. */
   onScanDateConfirmed: () => void;
 }) {
-  // Report files are offered unless the Scan Report is known to be not applicable or entered by hand.
-  const kinds: readonly FileKind[] = mode && mode.mode !== "UPLOAD" ? ["EVIDENCE"] : ["MACHINE_READABLE", "EVIDENCE"];
+  // The report files are listed while there are some or the Scan Report takes them; the evidence section is always there.
+  const uploadReportFiles = mode?.allowed.uploadReportFiles ?? false;
+  const kinds: readonly FileKind[] =
+    uploadReportFiles || files.some((file) => file.kind === "MACHINE_READABLE")
+      ? ["MACHINE_READABLE", "EVIDENCE"]
+      : ["EVIDENCE"];
   return (
     <section className="card" aria-labelledby={`report-${report.type}`}>
       <h3 id={`report-${report.type}`}>{report.title}</h3>
@@ -609,7 +619,7 @@ export function ScanReportCard({
       {mode ? (
         <Editable>
           <ScanReportModeForm
-            key={`${mode.mode}|${mode.justification ?? ""}`}
+            key={`${mode.mode}|${mode.justification ?? ""}|${mode.allowedModes.join(",")}|${mode.allowed.changeMode}`}
             submissionId={submissionId}
             report={report}
             current={mode}
@@ -618,15 +628,13 @@ export function ScanReportCard({
           />
         </Editable>
       ) : null}
-      {mode?.mode === "MANUAL" ? (
-        <Editable>
-          <ManualFindingForm
-            submissionId={submissionId}
-            report={report}
-            classification={classification}
-            onEntered={onFindingEntered}
-          />
-        </Editable>
+      {mode?.allowed.enterFindings ? (
+        <ManualFindingForm
+          submissionId={submissionId}
+          report={report}
+          classification={classification}
+          onEntered={onFindingEntered}
+        />
       ) : null}
       {kinds.map((kind) => (
         <FileSection
@@ -635,6 +643,7 @@ export function ScanReportCard({
           report={report}
           kind={kind}
           files={files.filter((file) => file.kind === kind)}
+          uploadReportFiles={uploadReportFiles}
           classification={classification}
           onChanged={onChanged}
           onScanDateConfirmed={onScanDateConfirmed}

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { ReportFile } from "../../api/reportFiles.ts";
 import type { ScanReportMode } from "../../api/scanReports.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
@@ -11,7 +12,8 @@ import { inProgress, SCAN_REPORTS } from "../shared/scanReports.ts";
  * malware scan and the checks on the server, so the list is asked for again until none is still on its way (and not while
  * the tab is hidden). The list is the screen's, shared with the Findings, whose approval memos are among its files; so are
  * the word that a Finding was entered by hand, after which the Findings are asked for again, and the word that a scan date
- * was confirmed, after which the readiness is.
+ * was confirmed, after which the readiness is. What a Scan Report holds decides its `allowed.changeMode`, so the modes are
+ * asked for again after a change to the files and once the checks of a file have ended (a rejected file holds nothing).
  */
 export function ScanReportsSection({
   submissionId,
@@ -32,6 +34,17 @@ export function ScanReportsSection({
   const ofThisSubmission = (files.data ?? []).filter((file) => file.submissionId === submissionId);
   const waiting = ofThisSubmission.some(inProgress);
   const { slow } = usePolling(waiting, files.loading, files.reload);
+  const reloadFiles = files.reload;
+  const reloadModes = modes.reload;
+  const changed = () => {
+    reloadFiles();
+    reloadModes();
+  };
+  const wasWaiting = useRef(false);
+  useEffect(() => {
+    if (wasWaiting.current && !waiting) reloadModes();
+    wasWaiting.current = waiting;
+  }, [waiting, reloadModes]);
 
   return (
     <>
@@ -50,7 +63,7 @@ export function ScanReportsSection({
           mode={modes.data?.find((each) => each.reportType === report.type)}
           files={ofThisSubmission.filter((file) => file.reportType === report.type)}
           classification={classification}
-          onChanged={files.reload}
+          onChanged={changed}
           onModeChanged={modes.reload}
           onFindingEntered={onFindingEntered}
           onScanDateConfirmed={onScanDateConfirmed}

@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -60,18 +61,26 @@ public class ScanReports {
     /**
      * The three Scan Reports, in the order Dependency-Check, Secure Configuration, Burp Suite, for anyone who may see the
      * System. The justifications are what a person wrote, so the read is audited for every role, with the count only. A VA
-     * Submission the caller may not see is "not found", the same as one that does not exist (ADR 0013).
+     * Submission the caller may not see is "not found", the same as one that does not exist (ADR 0013). Each Scan Report
+     * says what the caller may do to it ({@link ScanReportView.Allowed}), from the VA Submission's keys worked out once for
+     * the request ({@link Submissions#allowed}), and the modes it may be set to ({@link ReportMode#allowedFor}).
      */
     @Transactional
     public List<ScanReportView> list(UUID submissionId) {
-        UUID systemId = submissions.systemOf(submissionId);
+        Submissions.ReadTarget target = submissions.readTarget(submissionId);
+        Submissions.Allowed allowed = submissions.allowed(target);
         Map<ReportType, ScanReportStore.Slot> slots = store.ofSubmission(submissionId);
         Map<ReportType, ReviewView> reviewed = reviews.latestOfReports(submissionId);
+        Set<ReportType> holding = store.holdingContent(submissionId);
         List<ScanReportView> reports = Arrays.stream(ReportType.values())
-                .map(type -> view(type, slots.getOrDefault(type, ScanReportStore.Slot.UPLOADED), reviewed.get(type)))
+                .map(type -> {
+                    ScanReportStore.Slot slot = slots.getOrDefault(type, ScanReportStore.Slot.UPLOADED);
+                    return view(type, slot, reviewed.get(type),
+                            ScanReportView.Allowed.of(allowed, slot.mode(), holding.contains(type)));
+                })
                 .toList();
         audit.record(actor.attribute(AuditEvent.of(AuditAction.SCAN_REPORTS_VIEWED, AuditOutcome.SUCCESS))
-                .onSystem(systemId).onSubmission(submissionId).with(DetailKey.COUNT, reports.size()));
+                .onSystem(target.systemId()).onSubmission(submissionId).with(DetailKey.COUNT, reports.size()));
         return reports;
     }
 
@@ -97,7 +106,8 @@ public class ScanReports {
         ReportMode mode = mode(type, request.mode());
         String justification = justification(mode, request.justification());
         ScanReportStore.Slot current = store.lock(target, type, true);
-        if (current.mode() != mode && store.hasContent(submissionId, type)) {
+        boolean holdsContent = store.hasContent(submissionId, type);
+        if (current.mode() != mode && holdsContent) {
             audit.recordIndependently(actor.attribute(AuditEvent.of(AuditAction.REPORT_MODE_SET, AuditOutcome.REFUSED))
                     .onSystem(target.systemId()).onSubmission(submissionId).with(DetailKey.REASON, "report-not-empty"));
             throw new RejectedRequestException(HttpStatus.CONFLICT, "report-not-empty",
@@ -108,8 +118,8 @@ public class ScanReports {
         audit.record(actor.attribute(AuditEvent.of(AuditAction.REPORT_MODE_SET, AuditOutcome.SUCCESS))
                 .onSystem(target.systemId()).onSubmission(submissionId)
                 .with(DetailKey.REPORT_TYPE, type.name()).with(DetailKey.MODE, mode.name()));
-        ReviewView latest = mode == ReportMode.NOT_APPLICABLE ? reviews.latestOfReports(submissionId).get(type) : null;
-        return view(type, slot, latest);
+        ReviewView latest = mode.hasJustificationToReview() ? reviews.latestOfReports(submissionId).get(type) : null;
+        return view(type, slot, latest, ScanReportView.Allowed.afterEdit(mode, holdsContent));
     }
 
     /**
@@ -133,7 +143,7 @@ public class ScanReports {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean takesReportFiles(Submissions.EditTarget target, ReportType type) {
-        return store.lock(target, type, false).mode() == ReportMode.UPLOAD;
+        return store.lock(target, type, false).mode().takesReportFiles();
     }
 
     /** The mode of a Scan Report, its row held shared until the caller's transaction ends (a Finding typed in). */
@@ -148,7 +158,7 @@ public class ScanReports {
         ReportMode mode = Arrays.stream(ReportMode.values()).filter(each -> each.name().equals(raw)).findFirst()
                 .orElseThrow(() -> RejectedRequestException.invalidField(MODE,
                         "The field 'mode' must be UPLOAD, NOT_APPLICABLE or MANUAL."));
-        if (mode == ReportMode.NOT_APPLICABLE && type == ReportType.SECURE_CONFIGURATION) {
+        if (!ReportMode.allowedFor(type).contains(mode)) {
             throw RejectedRequestException.invalidField(MODE,
                     "The field 'mode' cannot be NOT_APPLICABLE: Secure Configuration is always required, uploaded or "
                     + "entered by hand.");
@@ -171,8 +181,9 @@ public class ScanReports {
     }
 
     /** A review is shown only beside a not-applicable justification: after a change of mode it is about nothing there. */
-    private static ScanReportView view(ReportType type, ScanReportStore.Slot slot, @Nullable ReviewView latest) {
+    private static ScanReportView view(ReportType type, ScanReportStore.Slot slot, @Nullable ReviewView latest,
+            ScanReportView.Allowed allowed) {
         return new ScanReportView(type, slot.mode(), slot.justification(), slot.reviewState(), slot.version(),
-                slot.mode() == ReportMode.NOT_APPLICABLE ? latest : null);
+                slot.mode().hasJustificationToReview() ? latest : null, allowed, ReportMode.allowedFor(type));
     }
 }

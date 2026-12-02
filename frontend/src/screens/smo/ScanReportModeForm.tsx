@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from "react";
 import { ApiError, type Problem } from "../../api/problem.ts";
-import type { ReportType } from "../../api/reportFiles.ts";
 import {
   MAX_JUSTIFICATION_LENGTH,
   setScanReportMode,
@@ -26,13 +25,6 @@ const JUSTIFICATION_LABELS: Readonly<Record<ReportMode, string>> = {
   NOT_APPLICABLE: "Why it does not apply",
 };
 
-/** The modes each Scan Report offers: Secure Configuration is always required, so it is never not applicable. */
-const MODES: Readonly<Record<ReportType, readonly ReportMode[]>> = {
-  DEPENDENCY_CHECK: ["UPLOAD", "MANUAL", "NOT_APPLICABLE"],
-  SECURE_CONFIGURATION: ["UPLOAD", "MANUAL"],
-  BURP_SUITE: ["UPLOAD", "MANUAL", "NOT_APPLICABLE"],
-};
-
 /** What the Scan Report is now, in words, with its justification as text and the review of a not-applicable one. */
 function CurrentMode({ current }: { current: ScanReportMode }) {
   const review = current.reviewState ? ` (${REVIEW_LABELS[current.reviewState]})` : "";
@@ -52,8 +44,10 @@ function CurrentMode({ current }: { current: ScanReportMode }) {
 /**
  * How one Scan Report is provided (story 23): the tool's report is uploaded, its Findings are entered by hand, or (not for
  * Secure Configuration, which is always required) it is not applicable. Both of the last two need a justification, and a
- * not-applicable one is reviewed by the Cyber Manager like a Finding. The server refuses a change while the Scan Report
- * holds a report file or a Finding, and says so here. The justification is shown and sent as text only.
+ * not-applicable one is reviewed by the Cyber Manager like a Finding. It offers the modes the server says the Scan Report
+ * takes (`allowedModes`) and the choice only while the server says the mode may change (`allowed.changeMode`: the Scan
+ * Report holds no report file and no Finding); the justification can still be rewritten, as the server accepts that. The
+ * server still decides, and a refusal shows its problem. The justification is shown and sent as text only.
  */
 export function ScanReportModeForm({
   submissionId,
@@ -97,10 +91,11 @@ export function ScanReportModeForm({
         <select
           id={modeId}
           value={mode}
+          disabled={!current.allowed.changeMode}
           aria-invalid={problem?.field === "mode"}
           onChange={(event) => setMode(event.target.value as ReportMode)}
         >
-          {MODES[report.type].map((each) => (
+          {current.allowedModes.map((each) => (
             <option key={each} value={each}>
               {MODE_LABELS[each]}
             </option>

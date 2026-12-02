@@ -213,22 +213,26 @@ export function SubmissionPrepareScreen({
     if (files.data && modes.data) reloadReadiness();
   }, [files.data, modes.data, reloadReadiness]);
   // Counts the reasons to ask for the Findings again that no other read of the screen carries: a Finding entered by hand
-  // on this screen, and a change in the VA Submission's `allowed.edit` (below).
+  // on this screen, and a change in the VA Submission's `allowed.edit` (below). A Finding entered or deleted by hand
+  // changes what its Scan Report holds, so the Scan Reports are asked for again too (`allowed.changeMode`).
   const [reread, setReread] = useState(0);
   // The screen's one decision, the server's: whether this person may change the VA Submission now (ADR 0062).
   const editable = data?.allowed.edit ?? false;
-  // A file's and a Finding's Allowed Actions include the VA Submission's answer (ADR 0062 item 3): once that answer
-  // changes (a submit, say), the files and the Findings are asked for again, so their controls follow it.
+  // A file's, a Finding's and a Scan Report's Allowed Actions include the VA Submission's answer (ADR 0062 item 3): once
+  // that answer changes (a submit, say), the files, the Findings and the Scan Reports are asked for again, so their
+  // controls follow it.
   const reloadFiles = files.reload;
+  const reloadModes = modes.reload;
   const lastEdit = useRef<boolean | undefined>(undefined);
   useEffect(() => {
     if (data === undefined) return;
     if (lastEdit.current !== undefined && lastEdit.current !== data.allowed.edit) {
       reloadFiles();
+      reloadModes();
       setReread((count) => count + 1);
     }
     lastEdit.current = data.allowed.edit;
-  }, [data, reloadFiles]);
+  }, [data, reloadFiles, reloadModes]);
 
   return (
     <>
@@ -249,6 +253,7 @@ export function SubmissionPrepareScreen({
             onFindingEntered={() => {
               setReread((count) => count + 1);
               reloadReadiness();
+              reloadModes();
             }}
             onScanDateConfirmed={reloadReadiness}
           />
@@ -257,6 +262,7 @@ export function SubmissionPrepareScreen({
             files={files.data ?? []}
             reread={reread}
             readiness={readiness}
+            onFindingDeleted={reloadModes}
             classification={classification}
           />
           <DeclarationSection

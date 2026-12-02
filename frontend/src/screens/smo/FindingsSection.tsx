@@ -306,6 +306,7 @@ export function FindingsSection({
   files,
   reread,
   readiness,
+  onFindingDeleted,
   classification,
 }: {
   submissionId: string;
@@ -315,6 +316,8 @@ export function FindingsSection({
    * Submission's `allowed.edit`.
    */
   reread: number;
+  /** A Finding entered by hand was deleted: what its Scan Report holds has changed. */
+  onFindingDeleted: () => void;
   /** The screen's readiness, shared with the Declaration; asked for again here after each proposal. */
   readiness: Resource<Readiness>;
   classification: string;
@@ -368,6 +371,7 @@ export function FindingsSection({
           // The deleted Finding's row goes with its buttons: the focus goes to the heading, above the new counts.
           selection.forget(findingId);
           reload();
+          onFindingDeleted();
           heading.current?.focus();
         }}
       />

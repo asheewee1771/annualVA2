@@ -74,7 +74,7 @@ public class ManualFindings {
         Submissions.EditTarget target = proposals.editable(submissionId, AuditAction.FINDING_ENTERED, null,
                 "This VA Submission takes no new Findings in its present state.");
         ScanReportStore.Manual finding = read(request);
-        if (scanReports.lockedMode(target, finding.reportType()) != ReportMode.MANUAL) {
+        if (!scanReports.lockedMode(target, finding.reportType()).takesFindingsByHand()) {
             throw refused(target, "wrong-report-mode",
                     "Findings are entered by hand only for a Scan Report marked for Findings entered by hand.");
         }

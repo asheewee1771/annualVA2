@@ -12,6 +12,22 @@ export type ReportMode = "UPLOAD" | "NOT_APPLICABLE" | "MANUAL";
 /** The longest a justification may be: the server's limit. */
 export const MAX_JUSTIFICATION_LENGTH = 4000;
 
+/**
+ * What the signed-in person may do to a Scan Report now (ADR 0062): the screens offer their controls from this, never from
+ * the mode or from what the Scan Report holds. Supporting evidence is not a key: it goes in every mode while the VA
+ * Submission's `allowed.edit` holds.
+ */
+export interface ScanReportAllowed {
+  /** Choose another mode: the Scan Report holds no report file and no Finding. */
+  changeMode: boolean;
+  /** Add report files: the Scan Report is uploaded. */
+  uploadReportFiles: boolean;
+  /** Type Findings in: the Scan Report is marked for Findings entered by hand. */
+  enterFindings: boolean;
+  /** Confirm or Dispute the justification: the Scan Report is marked not applicable, and the VA Submission is in review. */
+  reviewJustification: boolean;
+}
+
 /** One Scan Report of a VA Submission and how it is provided. The justification is what a person typed: text only. */
 export interface ScanReportMode {
   reportType: ReportType;
@@ -30,6 +46,9 @@ export interface ScanReportMode {
    * after a Dispute and a rewrite it still shows what was Disputed. Null for any other mode, and until the first review.
    */
   latestReview: Review | null;
+  allowed: ScanReportAllowed;
+  /** The modes the server accepts for this Scan Report (Secure Configuration is never not applicable), in the order to offer. */
+  allowedModes: readonly ReportMode[];
 }
 
 /**
