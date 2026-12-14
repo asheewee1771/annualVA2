@@ -134,6 +134,24 @@ class InboxAllowedTest extends ExemptionSeam1 {
     }
 
     @Test
+    void anSmoWhoActedAtAnotherStepOfTheNotStartedRowMayNeitherStartNorRequestAndTheCommandsRefuseIt() {
+        draft();
+        String other = idOf("SYS-F2");
+        rejected(vaPoc(), requested(signedInAs(SMO_B), other, priorVa()).get("id").asString());
+        // The VA POC who decided (acted at the endorsing step) is now the System's SMO/Tech Lead.
+        registeredMidCycle(listed("SYS-F1", "File one", SMO_A, CM, "Q3"),
+                listed("SYS-F2", "File two", POC_ONE, CM_OTHER, "Q3"));
+        ApiClient smo = vaPoc();
+
+        JsonNode allowed = keys(smo, "SYS-F2");
+
+        assertThat(mayStart(allowed)).isFalse();
+        assertThat(mayRequest(allowed)).isFalse();
+        assertSodConflict(start(smo, other));
+        assertSodConflict(request(smo, other, priorVa()));
+    }
+
+    @Test
     void inAClosedVaCycleNeitherKeyIsTrueAndBothCommandsAreRefused() {
         Draft draft = draft();
         today("2028-03-06");
