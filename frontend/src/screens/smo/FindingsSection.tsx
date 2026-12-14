@@ -18,6 +18,7 @@ import { RefusalNotice } from "../../components/RefusalNotice.tsx";
 import { useRefusal, type Refusals } from "../../hooks/useRefusal.ts";
 import { useResource, type Resource } from "../../hooks/useResource.ts";
 import { Editable } from "./Editable.tsx";
+import { rowKey, type RowControl } from "./FindingRow.tsx";
 import { BulkBar } from "./BulkBar.tsx";
 import { Pager } from "../shared/Pager.tsx";
 import { FindingsTable } from "./FindingsTable.tsx";
@@ -26,6 +27,10 @@ import { SCAN_REPORTS } from "../shared/scanReports.ts";
 const PAGE_SIZE = 100;
 
 const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
+
+/** The controls of a row and the bulk bar, whose refusals this section holds. */
+const ROW_CONTROLS: readonly RowControl[] = ["delete", "propose", "download"];
+const BULK_KEY = "bulk";
 
 type ChipKey = "attention" | "all" | "disputed" | "criticalHigh";
 
@@ -238,7 +243,7 @@ function FindingsList({
   classification,
   onProposed,
   onDeleted,
-  deleteRefusals,
+  refusals,
 }: {
   submissionId: string;
   filter: FindingFilter;
@@ -251,7 +256,7 @@ function FindingsList({
   classification: string;
   onProposed: () => void;
   onDeleted: (findingId: string) => void;
-  deleteRefusals: Refusals;
+  refusals: Refusals;
 }) {
   const { data, error } = findings;
   if (!data || data.total === 0) return <NoFindingsYet data={data} error={error} />;
@@ -279,7 +284,7 @@ function FindingsList({
         classification={classification}
         onProposed={onProposed}
         onDeleted={onDeleted}
-        deleteRefusals={deleteRefusals}
+        refusals={refusals}
       />
       {pages > 1 ? <Pager page={page} pages={pages} total={data.total} onPage={onPage} /> : null}
     </>
@@ -339,9 +344,9 @@ export function FindingsSection({
     findings.reload();
     readiness.reload();
   };
-  // A refused Delete is held here, which stays mounted when the read that follows it takes the Delete button, or the whole
-  // row, away (ticket 76).
-  const deleteRefusals = useRefusal(reload);
+  // The refusal of a row's Delete, Propose or Download and of the bulk bar is held here, which stays mounted when the read
+  // that follows it takes a control, or the whole row, away (tickets 75 and 76). One at a time; a new refusal replaces it.
+  const refusals = useRefusal(reload);
   // Which files may be named as an approval memo is the server's (`allowed.useAsEvidence`, ADR 0062).
   const memos = ofThisSubmission.filter((file) => file.allowed.useAsEvidence);
   useClampedPage(findings.data, page, setPage);
@@ -376,7 +381,7 @@ export function FindingsSection({
         memos={memos}
         classification={classification}
         onProposed={reload}
-        deleteRefusals={deleteRefusals}
+        refusals={refusals}
         onDeleted={(findingId) => {
           // The deleted Finding's row goes with its buttons: the focus goes to the heading, above the new counts.
           selection.forget(findingId);
@@ -386,9 +391,13 @@ export function FindingsSection({
         }}
       />
       <RefusalNotice
-        held={deleteRefusals.held}
-        lead="The deletion of"
-        shown={(findings.data?.items ?? []).some((finding) => finding.id === deleteRefusals.held?.key)}
+        held={refusals.held}
+        shownFor={[
+          ...(findings.data?.items ?? []).flatMap((finding) =>
+            ROW_CONTROLS.map((control) => rowKey(finding.id, control)),
+          ),
+          ...(selection.selected.size > 0 ? [BULK_KEY] : []),
+        ]}
       />
       {selection.selected.size > 0 ? (
         <Editable>
@@ -397,7 +406,7 @@ export function FindingsSection({
             selectedIds={[...selection.selected]}
             memos={memos}
             classification={classification}
-            onRefused={reload}
+            refusal={refusals.forKey(BULK_KEY, "Applying one status to the selected Findings")}
             onApplied={() => {
               selection.clear();
               reload();

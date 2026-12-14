@@ -86,11 +86,7 @@ export function ReviewFindingsList({
         />
       )}
       after={(items) => (
-        <RefusalNotice
-          held={refusals.held}
-          lead="The review of"
-          shown={items.some((finding) => finding.id === refusals.held?.key)}
-        />
+        <RefusalNotice held={refusals.held} lead="The review of" shownFor={items.map((finding) => finding.id)} />
       )}
     />
   );

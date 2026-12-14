@@ -19,7 +19,7 @@ export function FindingsTable({
   classification,
   onProposed,
   onDeleted,
-  deleteRefusals,
+  refusals,
 }: {
   submissionId: string;
   items: readonly Finding[];
@@ -30,8 +30,8 @@ export function FindingsTable({
   classification: string;
   onProposed: () => void;
   onDeleted: (findingId: string) => void;
-  /** Holds the refused Deletes, one per Finding, for the list that stays mounted when a row goes. */
-  deleteRefusals: Refusals;
+  /** Holds the refused actions of the rows for the list that stays mounted when a row goes. */
+  refusals: Refusals;
 }) {
   const ticked = items.filter((item) => selected.has(item.id)).length;
   const pageTicked = items.length > 0 && ticked === items.length;
@@ -81,7 +81,7 @@ export function FindingsTable({
               classification={classification}
               onProposed={onProposed}
               onDeleted={onDeleted}
-              deleteRefusal={deleteRefusals.forKey(finding.id, finding.identifier)}
+              refusals={refusals}
             />
           ))}
         </tbody>

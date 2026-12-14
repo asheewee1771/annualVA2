@@ -209,11 +209,7 @@ function QueueAndFinding({
           refusal={refusals.forKey(current.finding.id, current.finding.identifier)}
         />
       ) : null}
-      <RefusalNotice
-        held={refusals.held}
-        lead="Saving"
-        shown={editable && refusals.held?.key === current?.finding.id}
-      />
+      <RefusalNotice held={refusals.held} lead="Saving" shownFor={editable && current ? [current.finding.id] : []} />
     </>
   );
 }

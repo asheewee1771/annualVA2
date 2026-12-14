@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { ApiError, type Problem } from "../../api/problem.ts";
+import type { Problem } from "../../api/problem.ts";
 import {
   deleteReportFile,
   EVIDENCE_UPLOAD_LIMITS,
@@ -60,7 +60,7 @@ function refusal(title: string, detail: string): Problem {
 
 /** Shows the early feedback of a chosen file, or forgets the last problem when there is none. */
 function showEarly(held: Refusal, problem: Problem | undefined): void {
-  if (problem) held.refuse(new ApiError(problem));
+  if (problem) held.show(problem);
   else held.clear();
 }
 
@@ -590,7 +590,7 @@ function FileSection({
         refusalFor={(file) => refusals.forKey(file.id, file.name)}
         onConfirmed={onScanDateConfirmed}
       />
-      <RefusalNotice held={refusals.held} lead="The scan date and target of" shown={false} />
+      <RefusalNotice held={refusals.held} lead="The scan date and target of" shownFor={[]} />
       {evidence ? <Editable>{uploadForm}</Editable> : uploadReportFiles ? uploadForm : null}
     </>
   );

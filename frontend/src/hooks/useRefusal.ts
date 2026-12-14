@@ -23,6 +23,8 @@ export interface Refusal {
    * caller that reads anyway after its own call does not read twice.
    */
   refuse: (failure: unknown) => boolean;
+  /** Shows a problem the browser found itself (early feedback on a chosen file); never reads the screen again. */
+  show: (problem: Problem) => void;
   /** Forgets the problem: the action is being tried again. */
   clear: () => void;
 }
@@ -49,6 +51,7 @@ export function useRefusal(reread: (key: string | undefined) => void) {
   function forKey(key?: string, label?: string): Refusal {
     return {
       problem: held && held.key === key ? held.problem : undefined,
+      show: (problem) => setHeld({ key, label, problem }),
       refuse: (failure) => {
         const problem = failure instanceof ApiError ? failure.problem : UNREACHABLE;
         setHeld({ key, label, problem });

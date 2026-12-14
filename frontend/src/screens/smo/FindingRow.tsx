@@ -8,7 +8,7 @@ import {
 } from "../../api/findings.ts";
 import { fetchReportFileContent, type ReportFile } from "../../api/reportFiles.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
-import { useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
+import type { Refusal, Refusals } from "../../hooks/useRefusal.ts";
 import {
   inputFor,
   proposalDetail,
@@ -28,6 +28,20 @@ import { reportTitle } from "../shared/scanReports.ts";
 
 type Values = Partial<Record<FieldName, string>>;
 
+/** The controls of a row whose refusal the list holds. */
+export type RowControl = "delete" | "propose" | "download";
+
+const CONTROL_WORDS: Readonly<Record<RowControl, string>> = {
+  delete: "The deletion of",
+  propose: "The proposal for",
+  download: "The download for",
+};
+
+/** The key under which the list holds a refusal of one of a row's controls. */
+export function rowKey(findingId: string, control: RowControl): string {
+  return `${findingId}:${control}`;
+}
+
 /** What the SMO/Tech Lead fills in to propose a status: the fields it requires, and the button that sends them. */
 function ProposalForm({
   finding,
@@ -35,21 +49,20 @@ function ProposalForm({
   memos,
   classification,
   onProposed,
-  onRefused,
+  refusal,
 }: {
   finding: Finding;
   status: FindingStatus;
   memos: readonly ReportFile[];
   classification: string;
   onProposed: () => void;
-  /** Reads the list again after a refusal that says the state moved on. */
-  onRefused: () => void;
+  /** Held by the list, which stays mounted when a read again takes this row away. */
+  refusal: Refusal;
 }) {
   const spec = statusSpec(status);
   const [values, setValues] = useState<Values>({});
   const [busy, setBusy] = useState(false);
-  // Kept here: the form is not taken away by a key (it is disabled by `Editable`), and a new choice of status is a new form.
-  const { problem, clear, refuse } = useRefusal(onRefused);
+  const { problem, clear, refuse } = refusal;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -134,16 +147,14 @@ function LastReportedIn({
 function StatusCell({
   submissionId,
   finding,
-  onRefused,
+  refusal,
 }: {
   submissionId: string;
   finding: Finding;
-  onRefused: () => void;
+  /** A refused download reads the list again, which can turn `allowed.download` false or take the row away, so the list holds it. */
+  refusal: Refusal;
 }) {
   const proposal = finding.currentProposal;
-  // A refused download reads the list again, which can turn `allowed.download` false and take the button away, so its
-  // problem is kept here, which stays mounted (ticket 75).
-  const refusal = useRefusal(onRefused);
   if (!proposal) {
     return (
       <td>
@@ -248,7 +259,7 @@ export function FindingRow({
   classification,
   onProposed,
   onDeleted,
-  deleteRefusal,
+  refusals,
 }: {
   submissionId: string;
   finding: Finding;
@@ -260,10 +271,14 @@ export function FindingRow({
   onProposed: () => void;
   /** The Finding was deleted: its row is about to go, so the list is read again and the focus moved. */
   onDeleted: (findingId: string) => void;
-  /** The held refusal of this Finding's Delete, shown here, where the button was. */
-  deleteRefusal: Refusal;
+  /** Holds the refused actions of the rows, one at a time, for the list that stays mounted when a row goes. */
+  refusals: Refusals;
 }) {
   const [chosen, setChosen] = useState<FindingStatus | "">("");
+  const refusalFor = (control: RowControl) =>
+    refusals.forKey(rowKey(finding.id, control), `${CONTROL_WORDS[control]} ${finding.identifier}`);
+  const deleteRefusal = refusalFor("delete");
+  const proposeRefusal = refusalFor("propose");
   const proposal = finding.currentProposal;
   const selectId = `${finding.id}-status`;
   const tickId = `${finding.id}-tick`;
@@ -289,7 +304,7 @@ export function FindingRow({
           {finding.occurrenceCount}
           <span className="visually-hidden"> places</span>
         </td>
-        <StatusCell submissionId={submissionId} finding={finding} onRefused={onProposed} />
+        <StatusCell submissionId={submissionId} finding={finding} refusal={refusalFor("download")} />
         <td>
           <Editable>
             <label htmlFor={selectId} className="visually-hidden">
@@ -298,7 +313,10 @@ export function FindingRow({
             <select
               id={selectId}
               value={chosen}
-              onChange={(event) => setChosen(event.target.value as FindingStatus | "")}
+              onChange={(event) => {
+                setChosen(event.target.value as FindingStatus | "");
+                proposeRefusal.clear();
+              }}
             >
               <option value="">{proposal ? "Change status…" : "Propose a status…"}</option>
               {STATUSES.map((status) => (
@@ -324,7 +342,7 @@ export function FindingRow({
                 status={chosen}
                 memos={memos}
                 classification={classification}
-                onRefused={onProposed}
+                refusal={proposeRefusal}
                 onProposed={() => {
                   setChosen("");
                   onProposed();

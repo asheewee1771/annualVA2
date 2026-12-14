@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { MAX_BATCH_SIZE, proposeInBulk, type FindingStatus } from "../../api/findings.ts";
 import type { ReportFile } from "../../api/reportFiles.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
-import { useRefusal } from "../../hooks/useRefusal.ts";
+import type { Refusal } from "../../hooks/useRefusal.ts";
 import { inputFor, statusSpec, STATUSES, type FieldName } from "../shared/findingStatuses.ts";
 import { ProposalFieldInput } from "./ProposalFieldInput.tsx";
 
@@ -19,7 +19,7 @@ export function BulkBar({
   memos,
   classification,
   onApplied,
-  onRefused,
+  refusal,
   onClear,
 }: {
   submissionId: string;
@@ -27,14 +27,14 @@ export function BulkBar({
   memos: readonly ReportFile[];
   classification: string;
   onApplied: () => void;
-  /** Reads the list again after a refusal that says the state moved on. */
-  onRefused: () => void;
+  /** Held by the list, which stays mounted when a read again takes this bar away. */
+  refusal: Refusal;
   onClear: () => void;
 }) {
   const [status, setStatus] = useState<FindingStatus | "">("");
   const [values, setValues] = useState<Values>({});
   const [busy, setBusy] = useState(false);
-  const { problem, clear, refuse } = useRefusal(onRefused);
+  const { problem, clear, refuse } = refusal;
   const count = selectedIds.length;
   const tooMany = count > MAX_BATCH_SIZE;
 
