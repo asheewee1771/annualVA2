@@ -22,3 +22,5 @@
 ## Comments
 
 **2026-11-28, raised and approved:** part of ADR 0062 (architecture review candidate 2).
+
+**2026-12-03, built:** `Submissions.inboxAllowed` (`StepGates.inboxAllowed`) answers the inbox's `start` and `requestExemption` and `StepGates.mayRecordVa` a conditional Exemption's `recordVa`; the build is written up in ADR 0062 ("Corrected while ticket 73 was built") and the README. `StepGates.STARTING`, `REQUESTING` (moved from `Exemptions`), `RECORDING` (moved) and `recordingRefusal` are the rules the commands refuse by; segregation of duties is asked once for all the inbox's Systems (`SegregationOfDuties.conflictedSystems`). `InboxAllowedTest` pairs each key with its command, including the day after `lapsesOn` with the lapse job not run (`recordVa` false, `409 exemption-lapsed`). The panel keeps its notices for a lapsed, confirmed or recorded Exemption (they offer nothing); only the form reads `allowed.recordVa`. Open: a refused record whose key then turns false takes the form and its problem away (the same shape as tickets 70 to 72's follow-up).
