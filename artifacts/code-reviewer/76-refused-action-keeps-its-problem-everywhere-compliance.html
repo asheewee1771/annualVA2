@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Code Review — 76-refused-action-keeps-its-problem-everywhere</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans">
+    <div class="sticky top-0 z-10 bg-white border-b border-slate-200 shadow-sm px-6 py-3 flex items-center gap-3 flex-wrap">
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-red-100 text-red-800">Overall FAIL</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">build PASS · C0 H0 M0 L0</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-red-100 text-red-800">thermo-nuclear FAIL · C0 H1 M5 L3</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">code-review WARN · C0 H0 M1 L6</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">semgrep PASS · C0 H0 M0 L0</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">im8 PASS · C0 H0 M0 L0</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">react WARN · C0 H0 M1 L4</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-slate-100 text-slate-600">springboot N/A</span>
+      <span class="ml-auto font-mono text-sm text-slate-500">worktree-agent-a67e5255581655e05</span>
+    </div>
+    <main class="max-w-5xl mx-auto px-6 py-10 space-y-6">
+      <div class="rounded-lg border border-slate-200 bg-white shadow-sm p-6 space-y-6">
+        <div>
+          <h2 class="text-xl font-bold text-slate-900">Consolidated Code Review &amp; Compliance Report</h2>
+          <p class="text-xs text-slate-500 mt-1">Ticket 76, refused action keeps its problem everywhere. Diff 5696b04..HEAD, front end only (25 files). Overall: FAIL (one High from thermo-nuclear).</p>
+        </div>
+        <table class="w-full text-sm text-left border border-slate-100">
+          <thead class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50"><tr><th class="px-4 py-2">Check</th><th class="px-4 py-2">Status</th><th class="px-4 py-2">C / H / M / L</th><th class="px-4 py-2">Summary</th></tr></thead>
+          <tbody>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 font-mono text-xs">build</td><td class="px-4 py-2"><span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">PASS</span></td><td class="px-4 py-2">0 / 0 / 0 / 0</td><td class="px-4 py-2">Prettier, tsc, vite build, no-raw-html, dependency-cruiser and fallow all clean (reused verify log). Vitest N/A by convention.</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 font-mono text-xs">thermo-nuclear</td><td class="px-4 py-2"><span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-red-100 text-red-800">FAIL</span></td><td class="px-4 py-2">0 / 1 / 5 / 3</td><td class="px-4 py-2">One High: refusal held below the thing a reread can remove (ProposalForm, BulkBar).</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 font-mono text-xs">code-review</td><td class="px-4 py-2"><span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN</span></td><td class="px-4 py-2">0 / 0 / 1 / 6</td><td class="px-4 py-2">Spec: ticket items built; one Medium on 403 kinds. Standards: no hard violations.</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 font-mono text-xs">semgrep</td><td class="px-4 py-2"><span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">PASS</span></td><td class="px-4 py-2">0 / 0 / 0 / 0</td><td class="px-4 py-2">Semgrep 1.182.1, p/security-audit + p/default, 23 files, 211 rules, 0 findings.</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 font-mono text-xs">im8</td><td class="px-4 py-2"><span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">PASS</span></td><td class="px-4 py-2">0 / 0 / 0 / 0</td><td class="px-4 py-2">No finding introduced or worsened. Manual items listed below.</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 font-mono text-xs">react</td><td class="px-4 py-2"><span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN</span></td><td class="px-4 py-2">0 / 0 / 1 / 4</td><td class="px-4 py-2">No hooks, purity, key or cleanup problems. One Medium on a row-held refusal.</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 font-mono text-xs">springboot</td><td class="px-4 py-2"><span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-slate-100 text-slate-600">N/A</span></td><td class="px-4 py-2">-</td><td class="px-4 py-2">Skipped: back end diff is empty.</td></tr>
+          </tbody>
+        </table>
+        <div class="space-y-3 pt-3 border-t border-slate-100">
+          <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide">High-Priority Issues</h3>
+          <ul class="text-sm list-disc pl-5 space-y-1">
+            <li><span class="text-orange-600 font-semibold">High</span> (thermo-nuclear): <span class="font-mono text-xs">frontend/src/screens/smo/FindingRow.tsx</span> ProposalForm and <span class="font-mono text-xs">frontend/src/screens/smo/BulkBar.tsx</span> hold their refusal below what a reread can remove, so the problem can vanish with the row. The react check raises the same class for the Last reported in download (Medium).</li>
+          </ul>
+          <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide">Needs a human decision</h3>
+          <ul class="text-sm list-disc pl-5 space-y-1">
+            <li>Whether csrf-rejected and step-up-required 403s count as "state moved" (audited reread during sign-in redirect), or are exempted by problem.type.</li>
+            <li>Whether FindingRow ProposalForm, BulkBar and the Last reported in download should hold their refusal in FindingsSection, or be recorded as deliberate in reviewer-decisions.md.</li>
+          </ul>
+        </div>
+      </div>
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none"><span class="font-medium">build</span><span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">PASS</span></summary>
+        <table class="w-full text-sm border-t border-slate-100"><thead class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50"><tr><th class="px-4 py-2 text-left">Severity</th><th class="px-4 py-2 text-left">File</th><th class="px-4 py-2 text-left">Line</th><th class="px-4 py-2 text-left">Description</th></tr></thead><tbody>
+          <tr><td colspan="4" class="px-4 py-3 text-slate-400 text-center">No findings</td></tr>
+        </tbody></table>
+      </details>
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm" open>
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none"><span class="font-medium">thermo-nuclear</span><span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-red-100 text-red-800">FAIL</span></summary>
+        <table class="w-full text-sm border-t border-slate-100"><thead class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50"><tr><th class="px-4 py-2 text-left">Severity</th><th class="px-4 py-2 text-left">File</th><th class="px-4 py-2 text-left">Line</th><th class="px-4 py-2 text-left">Description</th></tr></thead><tbody>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-orange-600 font-semibold">High</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/FindingRow.tsx / BulkBar.tsx</td><td class="px-4 py-2 font-mono text-xs">~49-52 / ~37</td><td class="px-4 py-2">ProposalForm and BulkBar still hold their refusal (useRefusal) inside a component that a 404/410/403 reread can unmount with the Finding&#x27;s row, so the problem is lost; hold it in FindingsSection with RefusalNotice.</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-amber-600">Medium</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/cyber-manager/BatchesSection.tsx and 5 more</td><td class="px-4 py-2 font-mono text-xs">~94-97</td><td class="px-4 py-2">The &#x27;offered ? form : refusal.problem ? ErrorPanel : null&#x27; branch is written six times; extract one component.</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-amber-600">Medium</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/ScanReportCard.tsx</td><td class="px-4 py-2 font-mono text-xs">61-65</td><td class="px-4 py-2">showEarly fakes an ApiError to push client-side feedback through refuse; give Refusal a show(problem).</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-amber-600">Medium</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/ScanReportCard.tsx</td><td class="px-4 py-2 font-mono text-xs">ReplaceForm/UploadForm submit</td><td class="px-4 py-2">refuse returns a boolean so two callers skip their own reread; invisible coupling between separately wired callbacks.</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-amber-600">Medium</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/ScanReportCard.tsx</td><td class="px-4 py-2 font-mono text-xs">FileSection useRefusal</td><td class="px-4 py-2">Reread dispatches on the record key (undefined sentinel, magic keys &#x27;mode&#x27;/&#x27;manual&#x27;); let forKey take its own reread.</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-amber-600">Medium</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/SubmissionPrepareScreen.tsx</td><td class="px-4 py-2 font-mono text-xs">ScanReportsSection chain</td><td class="px-4 py-2">Three-level callback plumbing to reread the VA Submission after a refused Confirm; ScanReportCard is 684 lines and about 14 props.</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-amber-600">Medium</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/cyber-manager/ReviewFindingsList.tsx and 3 more</td><td class="px-4 py-2 font-mono text-xs">-</td><td class="px-4 py-2">&#x27;shown&#x27; is recomputed by every RefusalNotice caller; let RefusalNotice own the comparison.</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/FindingsSection.tsx / FindingsTable.tsx</td><td class="px-4 py-2 font-mono text-xs">-</td><td class="px-4 py-2">Whole Refusals result passed where only forKey and held are used.</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/FindingsSection.tsx</td><td class="px-4 py-2 font-mono text-xs">-</td><td class="px-4 py-2">NoFindingsYet extraction is a drive-by refactor that belongs in its own commit.</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/cyber-manager/FinishReview.tsx, va-poc/EndorseScreen.tsx, shared/FindingsList.tsx</td><td class="px-4 py-2 font-mono text-xs">-</td><td class="px-4 py-2">Comment lines past 120 columns and long prose on small code.</td></tr>
+        </tbody></table>
+      </details>
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm" open>
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none"><span class="font-medium">code-review</span><span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN</span></summary>
+        <table class="w-full text-sm border-t border-slate-100"><thead class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50"><tr><th class="px-4 py-2 text-left">Severity</th><th class="px-4 py-2 text-left">File</th><th class="px-4 py-2 text-left">Line</th><th class="px-4 py-2 text-left">Description</th></tr></thead><tbody>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-amber-600">Medium</td><td class="px-4 py-2 font-mono text-xs">frontend/src/hooks/useRefusal.ts</td><td class="px-4 py-2 font-mono text-xs">15</td><td class="px-4 py-2">The 403 clause is status-only, but csrf-rejected and step-up-required 403s do not mean the state moved; step-up on Finish review, Endorse and Return for rework now triggers an audited reread while the browser navigates to sign-in. Needs user confirmation or a problem.type exemption (not reopening the 403 decision).</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/ScanReportCard.tsx</td><td class="px-4 py-2 font-mono text-xs">-</td><td class="px-4 py-2">Item 3 asked to shrink the file; line count unchanged (684).</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/ScanReportCard.tsx</td><td class="px-4 py-2 font-mono text-xs">61-64</td><td class="px-4 py-2">showEarly routes client-side feedback through refuse via a fake ApiError; works only because status is 400.</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/hooks/useRefusal.ts</td><td class="px-4 py-2 font-mono text-xs">55-62</td><td class="px-4 py-2">clear drops whatever is held, including another record&#x27;s problem; could be scoped to the key.</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/ (BatchesSection, ReviewFindingsList, ManualFindingForm, ConditionalExemptionPanel, SubmissionPrepareScreen, FindingRow, FinishReview)</td><td class="px-4 py-2 font-mono text-xs">-</td><td class="px-4 py-2">Repeated refusal-or-ErrorPanel shape; possible shared component.</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/SubmissionPrepareScreen.tsx</td><td class="px-4 py-2 font-mono text-xs">146-150</td><td class="px-4 py-2">ConditionalExemptionNotice shows a bare ErrorPanel with no lead line saying what it was about.</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/ScanReportsSection.tsx</td><td class="px-4 py-2 font-mono text-xs">46-49</td><td class="px-4 py-2">A refused Confirm no longer reads Scan Report modes unless allowed.edit flips; permitted by the ticket, check in the walk.</td></tr>
+        </tbody></table>
+      </details>
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none"><span class="font-medium">semgrep</span><span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">PASS</span></summary>
+        <table class="w-full text-sm border-t border-slate-100"><thead class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50"><tr><th class="px-4 py-2 text-left">Severity</th><th class="px-4 py-2 text-left">File</th><th class="px-4 py-2 text-left">Line</th><th class="px-4 py-2 text-left">Description</th></tr></thead><tbody>
+          <tr><td colspan="4" class="px-4 py-3 text-slate-400 text-center">No findings</td></tr>
+        </tbody></table>
+      </details>
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none"><span class="font-medium">im8</span><span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">PASS</span></summary>
+        <table class="w-full text-sm border-t border-slate-100"><thead class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50"><tr><th class="px-4 py-2 text-left">Severity</th><th class="px-4 py-2 text-left">File</th><th class="px-4 py-2 text-left">Line</th><th class="px-4 py-2 text-left">Description</th></tr></thead><tbody>
+          <tr><td colspan="4" class="px-4 py-3 text-slate-400 text-center">No findings</td></tr>
+        </tbody></table>
+        <div class="px-5 py-4 border-t border-slate-100 space-y-2">
+          <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide">IM8 manual review items</h3>
+          <ul class="text-sm list-disc pl-5 space-y-1">
+            <li>Verify back end 403/404/409/410 problem bodies (title/detail) stay generic and carry no report content, since ErrorPanel renders detail verbatim (as-13, lm-19).</li>
+            <li>Verify label values passed to forKey(key, label) and RefusalNotice are not built from error responses and contain only data already visible on the screen (lm-19).</li>
+            <li>Verify no screen retries automatically on 403 (audit-entry volume on audited reads, lm-4).</li>
+            <li>Verify front end gating (allowed) matches back end authorisation; the 403 reread is UX only (as-7, ac-1).</li>
+            <li>Standing items: CSP and HSTS at the edge, session timeout vs SSO, dp-8 classification labels on existing inputs, malware-scan ownership by tickets 13/51, audit coverage of security-relevant actions.</li>
+          </ul>
+        </div>
+      </details>
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm" open>
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none"><span class="font-medium">react</span><span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN</span></summary>
+        <table class="w-full text-sm border-t border-slate-100"><thead class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50"><tr><th class="px-4 py-2 text-left">Severity</th><th class="px-4 py-2 text-left">File</th><th class="px-4 py-2 text-left">Line</th><th class="px-4 py-2 text-left">Description</th></tr></thead><tbody>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-amber-600">Medium</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/FindingRow.tsx</td><td class="px-4 py-2 font-mono text-xs">146</td><td class="px-4 py-2">The row&#x27;s own refusal (Last reported in download) is held in a component that unmounts with the row; a 404/410/403 reread can drop the row and the problem. Hold it above or record the decision.</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/hooks/useRefusal.ts</td><td class="px-4 py-2 font-mono text-xs">75-80</td><td class="px-4 py-2">One held slot per hook; clear wipes an unrelated control&#x27;s problem (mode vs manual forms, two refused Deletes).</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/ScanReportCard.tsx</td><td class="px-4 py-2 font-mono text-xs">61-65</td><td class="px-4 py-2">showEarly goes through refuse; would trigger an audited reread if stateMoved ever widened.</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/SmoInboxScreen.tsx, ScanReportCard.tsx, FindingRow.tsx, va-poc/EndorseScreen.tsx</td><td class="px-4 py-2 font-mono text-xs">-</td><td class="px-4 py-2">Reread is now conditional; a 5xx or timeout after commit leaves the screen stale (already recorded as not decided).</td></tr>
+          <tr class="border-t border-slate-100 align-top"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/cyber-manager/FinishReview.tsx, va-poc/EndorseScreen.tsx</td><td class="px-4 py-2 font-mono text-xs">-</td><td class="px-4 py-2">Comment lines over 120 columns.</td></tr>
+        </tbody></table>
+      </details>
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none"><span class="font-medium">springboot</span><span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-slate-100 text-slate-600">N/A</span></summary>
+        <p class="px-5 py-3 text-sm text-slate-500 border-t border-slate-100">Skipped: the back end diff is empty for ticket 76.</p>
+      </details>
+    </main>
+  </body>
+</html>
