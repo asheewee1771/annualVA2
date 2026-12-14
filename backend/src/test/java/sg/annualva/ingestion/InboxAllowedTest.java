@@ -153,6 +153,64 @@ class InboxAllowedTest extends ExemptionSeam1 {
         assertThat(reasonOf("EXEMPTION_REQUESTED", draft.systemId())).isEqualTo("cycle-closed");
     }
 
+    private static List<String> listedCodes(ApiClient smo, String query, String heading) {
+        var response = smo.get("/api/dashboards/smo-inbox" + query);
+        assertThat(response.status()).as(response.body()).isEqualTo(200);
+        List<String> codes = new java.util.ArrayList<>();
+        ApiClient.json(response).get(heading).forEach(system -> codes.add(system.get("systemId").asString()));
+        return codes;
+    }
+
+    private String startRefusal(String systemId) {
+        return reasonOf("SUBMISSION_STARTED", systemId);
+    }
+
+    /**
+     * The inbox's rows are the Systems the start command can place: active, in the VA Cycle with a Quarter the app runs
+     * (the one reader {@code RegisterSystems.active} for the Cycle, which {@code Submissions.quarterIn} asks too, and the
+     * Quarters Handled outside the app listed apart). So a System the command refuses on that ground has no item to carry
+     * a key, and the command refuses it.
+     */
+    @Test
+    void aSystemInAQuarterHandledOutsideTheAppHasNoItemAndTheStartIsRefused() {
+        registered(listed("SYS-H1", "Handled", SMO_A, CM, "Q1"), listed("SYS-H3", "Live", SMO_A, CM, "Q3"));
+        ApiClient smo = signedInAs(SMO_A);
+
+        assertThat(listedCodes(smo, "", "systems")).containsExactly("SYS-H3");
+        assertThat(listedCodes(smo, "", "handledOutsideApp")).containsExactly("SYS-H1");
+        assertThat(mayStart(keys(smo, "SYS-H3"))).isTrue();
+        assertConflict(start(smo, idOf("SYS-H1")), "invalid-transition");
+        assertThat(startRefusal(idOf("SYS-H1"))).isEqualTo("quarter-handled-outside-app");
+        assertThat(start(smo, idOf("SYS-H3")).status()).isEqualTo(201);
+    }
+
+    @Test
+    void aRetiredSystemHasNoItemAndTheStartIsNotFound() {
+        registered(List.of(listed("SYS-R3", "Active", SMO_A, CM, "Q3")),
+                List.of(listed("SYS-R4", "Retired", SMO_A, CM, "Q3")));
+        ApiClient smo = signedInAs(SMO_A);
+
+        assertThat(listedCodes(smo, "", "systems")).containsExactly("SYS-R3");
+        assertThat(mayStart(keys(smo, "SYS-R3"))).isTrue();
+        assertNotFound(start(smo, idOf("SYS-R4")));
+        assertThat(start(smo, idOf("SYS-R3")).status()).isEqualTo(201);
+    }
+
+    @Test
+    void aSystemAddedAfterANewerCycleOpenedHasNoItemInTheOlderCycleAndTheStartThereIsRefused() {
+        registered(listed("SYS-O3", "Old", SMO_A, CM, "Q3"));
+        today("2028-02-10");
+        registered(listed("SYS-O3", "Old", SMO_A, CM, "Q3"), listed("SYS-O9", "New", SMO_A, CM, "Q4"));
+        ApiClient smo = signedInAs(SMO_A);
+
+        assertThat(listedCodes(smo, "?cycle=2027", "systems")).containsExactly("SYS-O3");
+        assertThat(listedCodes(smo, "?cycle=2028", "systems")).contains("SYS-O9");
+        assertThat(mayStart(keys(smo, "SYS-O9", "?cycle=2028"))).isTrue();
+        assertConflict(start(smo, idOf("SYS-O9"), 2027), "invalid-transition");
+        assertThat(startRefusal(idOf("SYS-O9"))).isEqualTo("not-in-cycle");
+        assertThat(start(smo, idOf("SYS-O9"), 2028).status()).isEqualTo(201);
+    }
+
     @Test
     void theScheduledVaMayBeRecordedUpToItsLapseDateAndOnceRecordedNoMore() {
         Draft draft = draft();
