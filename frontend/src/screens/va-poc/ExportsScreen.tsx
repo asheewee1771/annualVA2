@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { fetchCycleMatrix, type MatrixSystem } from "../../api/dashboards.ts";
+import { fetchCycleMatrix, type MatrixSystem, type QuarterStrip } from "../../api/dashboards.ts";
 import {
   asExportFormat,
   downloadExport,
@@ -85,6 +85,20 @@ function listedIn(systems: MatrixSystem[] | undefined, quarter: number | undefin
   );
 }
 
+/**
+ * The Quarters the choice offers: those the server says a summary may be made for. Until the Cycle matrix is read, only
+ * the Quarter already asked for (one restored after a step-up), so the select still shows it.
+ */
+function offeredQuarters(strips: QuarterStrip[] | undefined, asked: number | undefined): number[] {
+  if (strips === undefined) return asked === undefined ? [] : [asked];
+  return strips.filter((strip) => strip.allowed.managementSummary).map((strip) => strip.quarter);
+}
+
+/** The Quarter asked for, unless the server does not allow it (one restored after a step-up, or of another Cycle). */
+function askedQuarter(offered: number[], quarter: number | undefined): number | undefined {
+  return quarter !== undefined && offered.includes(quarter) ? quarter : undefined;
+}
+
 /** The body of the request: only the chosen Systems that are still listed for the Quarter asked for. */
 function summaryRequest(
   format: ExportFormat,
@@ -106,6 +120,7 @@ function ScopeFields({
   format,
   onFormat,
   quarter,
+  quarters,
   onQuarter,
   some,
   onSome,
@@ -114,6 +129,8 @@ function ScopeFields({
   format: ExportFormat;
   onFormat: (format: ExportFormat) => void;
   quarter: number | undefined;
+  /** The Quarters a summary may be made for. */
+  quarters: number[];
   onQuarter: (quarter: number | undefined) => void;
   some: boolean;
   onSome: (some: boolean) => void;
@@ -136,7 +153,7 @@ function ScopeFields({
           onChange={(event) => onQuarter(event.target.value === "" ? undefined : Number(event.target.value))}
         >
           <option value="">The whole VA Cycle</option>
-          {[1, 2, 3, 4].map((number) => (
+          {quarters.map((number) => (
             <option key={number} value={number}>
               Q{number}
             </option>
@@ -213,7 +230,9 @@ function SummaryForm({ classification, onQueued }: { classification: string; onQ
   const [problem, setProblem] = useState<Problem | undefined>(undefined);
   const loadMatrix = useCallback(() => fetchCycleMatrix(cycle), [cycle]);
   const matrix = useResource(loadMatrix);
-  const listed = listedIn(matrix.data?.systems, quarter);
+  const quarters = offeredQuarters(matrix.data?.quarters, quarter);
+  const asked = askedQuarter(quarters, quarter);
+  const listed = listedIn(matrix.data?.systems, asked);
   useEffect(() => {
     // The Cycle is the shell's choice (ADR 0044): a request restored after a step-up chooses its Cycle there again.
     if (restored.cycle !== undefined) select?.(restored.cycle);
@@ -225,7 +244,7 @@ function SummaryForm({ classification, onQueued }: { classification: string; onQ
     setBusy(true);
     setProblem(undefined);
     try {
-      await requestExport(summaryRequest(format, cycle, quarter, chosen, listed));
+      await requestExport(summaryRequest(format, cycle, asked, chosen, listed));
       onQueued();
     } catch (failure) {
       const refused = problemOf(failure);
@@ -251,7 +270,8 @@ function SummaryForm({ classification, onQueued }: { classification: string; onQ
         classification={classification}
         format={format}
         onFormat={setFormat}
-        quarter={quarter}
+        quarter={asked}
+        quarters={quarters}
         onQuarter={setQuarter}
         some={chosen !== undefined}
         onSome={(some) => setChosen(some ? [] : undefined)}

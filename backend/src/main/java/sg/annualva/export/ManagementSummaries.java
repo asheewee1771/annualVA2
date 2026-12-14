@@ -45,7 +45,7 @@ class ManagementSummaries {
     ManagementSummary read(@Nullable Integer cycle, @Nullable Integer quarter, @Nullable Set<UUID> only) {
         CycleMatrix.Matrix read = matrix.matrix(cycle);
         List<CycleMatrix.QuarterStrip> counted = read.quarters().stream()
-                .filter(strip -> strip.phase() != CycleMatrix.Phase.HANDLED_OUTSIDE_APP)
+                .filter(strip -> strip.allowed().managementSummary())
                 .filter(strip -> quarter == null || strip.quarter() == quarter)
                 .toList();
         if (quarter != null && counted.isEmpty()) {

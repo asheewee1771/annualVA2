@@ -41,6 +41,19 @@ public class CycleMatrix {
     }
 
     /**
+     * What a VA POC may do with a Quarter (ADR 0062), by the rule the command refuses by.
+     *
+     * @param managementSummary a management summary may be made for the Quarter: it is not Handled outside the app, as
+     *     the app has nothing to summarise for one that is
+     */
+    public record QuarterAllowed(boolean managementSummary) {
+
+        static QuarterAllowed of(Phase phase) {
+            return new QuarterAllowed(phase != Phase.HANDLED_OUTSIDE_APP);
+        }
+    }
+
+    /**
      * One Quarter of the strip.
      *
      * @param quarter 1 to 4
@@ -48,10 +61,11 @@ public class CycleMatrix {
      *     Quarter Handled outside the app
      * @param total the sum of the counts
      * @param endorsedLate how many of the Endorsed were endorsed after the Quarter's last day
+     * @param allowed what a VA POC may do with the Quarter
      */
     public record QuarterStrip(
             int quarter, LocalDate startsOn, LocalDate endsOn, Phase phase, Map<SystemState, Long> counts, long total,
-            long endorsedLate) {
+            long endorsedLate, QuarterAllowed allowed) {
 
         /** The same Quarter counted over these rows: those of this Quarter, in every state but Withdrawn. */
         QuarterStrip recount(List<SystemRow> rows) {
@@ -69,7 +83,8 @@ public class CycleMatrix {
                 }
             }
             long sum = counted.values().stream().mapToLong(Long::longValue).sum();
-            return new QuarterStrip(quarter, startsOn, endsOn, phase, Collections.unmodifiableMap(counted), sum, late);
+            return new QuarterStrip(quarter, startsOn, endsOn, phase, Collections.unmodifiableMap(counted), sum, late,
+                    allowed);
         }
     }
 
@@ -140,8 +155,9 @@ public class CycleMatrix {
         LocalDate today = calendar.today();
         List<QuarterStrip> strip = new ArrayList<>();
         for (Quarter quarter : cycle.quarters()) {
-            strip.add(new QuarterStrip(quarter.number(), quarter.startsOn(), quarter.endsOn(), phase(quarter, today),
-                    Map.of(), 0, 0).recount(matrixRows));
+            Phase phase = phase(quarter, today);
+            strip.add(new QuarterStrip(quarter.number(), quarter.startsOn(), quarter.endsOn(), phase, Map.of(), 0, 0,
+                    QuarterAllowed.of(phase)).recount(matrixRows));
         }
         return new Matrix(cycle.year(), List.copyOf(strip), matrixRows, rows.handledOutside());
     }
