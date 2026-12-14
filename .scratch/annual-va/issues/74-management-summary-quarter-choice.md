@@ -23,7 +23,9 @@
 - Seam 1: `ManagementSummaryQuarterChoiceTest` pairs the key with the command. Q1 and Q2 (Handled outside the app) read false and a summary for Q1 is `400` with field `quarter`; Q3 and Q4 read true and a summary for Q3 is queued (202).
 - Mutants: 4 (allowed always true, always false, summary ignoring the key, allowed only for closed Quarters), all killed. Results in `D:\tmp\t74\mutants.txt`.
 - Back-end gate: `./mvnw -B -ntp clean verify`: 1,493 tests, 0 failures, 1 skipped, coverage checks met, BUILD SUCCESS. Front-end gate: `npm run check` exit 0.
-- Review: reviewer Must-fix 0. `/code-reviewer`: to be recorded at merge.
+- Review: reviewer Must-fix 0, no human decision. `/code-reviewer`: PASS (`artifacts/code-reviewer/74-management-summary-quarter-choice-compliance.html`), no Critical, High or Medium except two thermo-nuclear structure Mediums left on purpose (the Exports screen keeps both the raw `quarter` state and `askedQuarter`, and the one-field `QuarterAllowed` record, which ADR 0062 justifies as the single home of the rule); build, code-review, semgrep (0 findings), im8, react and springboot are PASS. The reviewer's two doc Lows (README bullet, ADR 0062 note) were fixed before the gate; the checks saw the final tree.
+- IM8 manual-review items for a person: that the front end and back end deploy together so `allowed` is always on the matrix response; that the export endpoint's role rules (VA POC only) are unchanged; that future per-Quarter rules added to `QuarterAllowed.of` stay server-side.
+- Semgrep also lists two High results in `e2e/scripts/` (not touched here, not counted).
 
 **Not covered.**
 - Nothing was checked in a browser.
