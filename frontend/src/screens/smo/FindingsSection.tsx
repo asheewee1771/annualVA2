@@ -14,6 +14,8 @@ import type { ReportFile } from "../../api/reportFiles.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
 import { FilterChips, type Chip } from "../../components/FilterChips.tsx";
 import { ProgressBar } from "../../components/ProgressBar.tsx";
+import { RefusalNotice } from "../../components/RefusalNotice.tsx";
+import { useRefusal, type Refusals } from "../../hooks/useRefusal.ts";
 import { useResource, type Resource } from "../../hooks/useResource.ts";
 import { Editable } from "./Editable.tsx";
 import { BulkBar } from "./BulkBar.tsx";
@@ -217,6 +219,12 @@ function useFindings(
   return useResource(load);
 }
 
+/** What stands in for the list until a page of Findings has been read: why it could not be, that it is loading, or that none match. */
+function NoFindingsYet({ data, error }: { data: Page<Finding> | undefined; error: ApiError | undefined }) {
+  if (data) return <p>No Findings match. Choose another filter, or upload or enter the Scan Reports above.</p>;
+  return error ? <ErrorPanel problem={error.problem} /> : <p className="muted">Loading the Findings…</p>;
+}
+
 /** The list part of the section: what the chip shows, page by page, with the select-all of the whole chip. */
 function FindingsList({
   submissionId,
@@ -230,6 +238,7 @@ function FindingsList({
   classification,
   onProposed,
   onDeleted,
+  deleteRefusals,
 }: {
   submissionId: string;
   filter: FindingFilter;
@@ -242,14 +251,10 @@ function FindingsList({
   classification: string;
   onProposed: () => void;
   onDeleted: (findingId: string) => void;
+  deleteRefusals: Refusals;
 }) {
   const { data, error } = findings;
-  if (!data) {
-    return error ? <ErrorPanel problem={error.problem} /> : <p className="muted">Loading the Findings…</p>;
-  }
-  if (data.total === 0) {
-    return <p>No Findings match. Choose another filter, or upload or enter the Scan Reports above.</p>;
-  }
+  if (!data || data.total === 0) return <NoFindingsYet data={data} error={error} />;
   const pages = Math.max(1, Math.ceil(data.total / data.size));
   const canSelectMore = data.total > data.items.length && selection.selected.size < data.total;
   return (
@@ -274,6 +279,7 @@ function FindingsList({
         classification={classification}
         onProposed={onProposed}
         onDeleted={onDeleted}
+        deleteRefusals={deleteRefusals}
       />
       {pages > 1 ? <Pager page={page} pages={pages} total={data.total} onPage={onPage} /> : null}
     </>
@@ -333,6 +339,9 @@ export function FindingsSection({
     findings.reload();
     readiness.reload();
   };
+  // A refused Delete is held here, which stays mounted when the read that follows it takes the Delete button, or the whole
+  // row, away (ticket 76).
+  const deleteRefusals = useRefusal(reload);
   // Which files may be named as an approval memo is the server's (`allowed.useAsEvidence`, ADR 0062).
   const memos = ofThisSubmission.filter((file) => file.allowed.useAsEvidence);
   useClampedPage(findings.data, page, setPage);
@@ -367,6 +376,7 @@ export function FindingsSection({
         memos={memos}
         classification={classification}
         onProposed={reload}
+        deleteRefusals={deleteRefusals}
         onDeleted={(findingId) => {
           // The deleted Finding's row goes with its buttons: the focus goes to the heading, above the new counts.
           selection.forget(findingId);
@@ -375,6 +385,11 @@ export function FindingsSection({
           heading.current?.focus();
         }}
       />
+      <RefusalNotice
+        held={deleteRefusals.held}
+        lead="The deletion of"
+        shown={(findings.data?.items ?? []).some((finding) => finding.id === deleteRefusals.held?.key)}
+      />
       {selection.selected.size > 0 ? (
         <Editable>
           <BulkBar
@@ -382,6 +397,7 @@ export function FindingsSection({
             selectedIds={[...selection.selected]}
             memos={memos}
             classification={classification}
+            onRefused={reload}
             onApplied={() => {
               selection.clear();
               reload();

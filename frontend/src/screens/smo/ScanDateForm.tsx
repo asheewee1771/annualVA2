@@ -72,14 +72,14 @@ function ConfirmForm({
   const [scanDate, setScanDate] = useState(metadata.confirmedScanDate ?? metadata.scanDay ?? "");
   const [target, setTarget] = useState(metadata.confirmedTarget ?? metadata.target ?? "");
   const [busy, setBusy] = useState(false);
-  const { problem, setProblem, refuse } = refusal;
+  const { problem, clear, refuse } = refusal;
   const dateId = `scan-date-${file.id}`;
   const targetId = `scan-target-${file.id}`;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setProblem(undefined);
+    clear();
     try {
       await confirmReportFileMetadata(submissionId, file.id, { scanDate, target });
       onSaved();

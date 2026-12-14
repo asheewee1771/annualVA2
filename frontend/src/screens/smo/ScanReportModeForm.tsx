@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react";
-import { ApiError, type Problem } from "../../api/problem.ts";
 import {
   MAX_JUSTIFICATION_LENGTH,
   setScanReportMode,
@@ -8,10 +7,9 @@ import {
 } from "../../api/scanReports.ts";
 import { ClassifiedField } from "../../components/ClassifiedField.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import type { Refusal } from "../../hooks/useRefusal.ts";
 import { REVIEW_LABELS } from "../shared/findingStatuses.ts";
 import type { ScanReport } from "../shared/scanReports.ts";
-
-const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
 
 const MODE_LABELS: Readonly<Record<ReportMode, string>> = {
   UPLOAD: "Upload the tool's report",
@@ -55,17 +53,20 @@ export function ScanReportModeForm({
   current,
   classification,
   onChanged,
+  refusal,
 }: {
   submissionId: string;
   report: ScanReport;
   current: ScanReportMode;
   classification: string;
   onChanged: () => void;
+  /** Held by the caller: the form is made again when the mode or a key changes, and a refusal must outlive that. */
+  refusal: Refusal;
 }) {
   const [mode, setMode] = useState<ReportMode>(current.mode);
   const [justification, setJustification] = useState(current.justification ?? "");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | undefined>(undefined);
+  const { problem, clear, refuse } = refusal;
   const modeId = `mode-${report.type}`;
   const justificationId = `justification-${report.type}`;
   const unchanged = mode === current.mode && justification === (current.justification ?? "");
@@ -73,12 +74,12 @@ export function ScanReportModeForm({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setProblem(undefined);
+    clear();
     try {
       await setScanReportMode(submissionId, report.type, mode, justification);
       onChanged();
     } catch (failure) {
-      setProblem(failure instanceof ApiError ? failure.problem : UNREACHABLE);
+      refuse(failure);
     } finally {
       setBusy(false);
     }

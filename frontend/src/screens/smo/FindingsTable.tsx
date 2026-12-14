@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { Finding } from "../../api/findings.ts";
 import type { ReportFile } from "../../api/reportFiles.ts";
+import type { Refusals } from "../../hooks/useRefusal.ts";
 import { Editable } from "./Editable.tsx";
 import { FindingRow } from "./FindingRow.tsx";
 
@@ -18,6 +19,7 @@ export function FindingsTable({
   classification,
   onProposed,
   onDeleted,
+  deleteRefusals,
 }: {
   submissionId: string;
   items: readonly Finding[];
@@ -28,6 +30,8 @@ export function FindingsTable({
   classification: string;
   onProposed: () => void;
   onDeleted: (findingId: string) => void;
+  /** Holds the refused Deletes, one per Finding, for the list that stays mounted when a row goes. */
+  deleteRefusals: Refusals;
 }) {
   const ticked = items.filter((item) => selected.has(item.id)).length;
   const pageTicked = items.length > 0 && ticked === items.length;
@@ -77,6 +81,7 @@ export function FindingsTable({
               classification={classification}
               onProposed={onProposed}
               onDeleted={onDeleted}
+              deleteRefusal={deleteRefusals.forKey(finding.id, finding.identifier)}
             />
           ))}
         </tbody>

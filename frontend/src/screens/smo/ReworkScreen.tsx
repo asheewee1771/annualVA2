@@ -12,6 +12,8 @@ import { fetchScanReportModes, type ScanReportMode } from "../../api/scanReports
 import { fetchReturns, fetchSubmission, type Submission, type SubmissionReturn } from "../../api/submissions.ts";
 import { AppLink } from "../../app/AppLink.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { RefusalNotice } from "../../components/RefusalNotice.tsx";
+import { useRefusal } from "../../hooks/useRefusal.ts";
 import { useResource } from "../../hooks/useResource.ts";
 import { reportTitle } from "../shared/scanReports.ts";
 import { NotAllowedNow } from "../shared/NotAllowedNow.tsx";
@@ -190,6 +192,9 @@ function QueueAndFinding({
   const [index, setIndex] = useState(0);
   const at = Math.min(index, Math.max(queue.items.length - 1, 0));
   const current = queue.items[at];
+  // A refused save reads the queue again, which can change or empty it and take the Finding away, so the refusal is held
+  // here, with the Finding it came from, and shown where that Finding was.
+  const refusals = useRefusal(onSaved);
   return (
     <>
       <QueueSection queue={queue} current={current} at={at} onMove={setIndex} />
@@ -201,8 +206,14 @@ function QueueAndFinding({
           classification={classification}
           editable={editable}
           onSaved={onSaved}
+          refusal={refusals.forKey(current.finding.id, current.finding.identifier)}
         />
       ) : null}
+      <RefusalNotice
+        held={refusals.held}
+        lead="Saving"
+        shown={editable && refusals.held?.key === current?.finding.id}
+      />
     </>
   );
 }

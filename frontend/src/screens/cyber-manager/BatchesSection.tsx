@@ -7,6 +7,7 @@ import {
   type ReviewInput,
 } from "../../api/findings.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { useRefusal } from "../../hooks/useRefusal.ts";
 import { useResource } from "../../hooks/useResource.ts";
 import { proposalDetail, statusSpec } from "../shared/findingStatuses.ts";
 import { ReviewFindingsList } from "./ReviewFindingsList.tsx";
@@ -50,11 +51,13 @@ function BatchMembers({ batch, subject }: { batch: BatchSummary; subject: string
 /**
  * One Bulk-set batch: what every member was proposed, where its members stand (with the Manually Entered ones counted,
  * story 52), Confirm batch and Dispute batch for every member still awaiting review, and its members, each with its own
- * controls.
+ * controls. A refused batch review reads the screen again, which can turn the batch's key false and take the form away
+ * (a batch is never taken off the list, so this stays mounted), so the refusal is held here and shown where the form was.
  */
 function BatchGroup({ batch, position }: { batch: BatchSummary; position: number }) {
   const { classification, reviewed } = useReviewSession();
   const [lastReview, setLastReview] = useState<BatchReview | undefined>(undefined);
+  const refusal = useRefusal(reviewed);
   const subject = `Bulk-set batch ${position}`;
   const send = useCallback(
     async (input: ReviewInput) => {
@@ -88,7 +91,10 @@ function BatchGroup({ batch, position }: { batch: BatchSummary; position: number
           send={send}
           onReviewed={reviewed}
           actionSuffix=" batch"
+          refusal={refusal}
         />
+      ) : refusal.problem ? (
+        <ErrorPanel problem={refusal.problem} />
       ) : null}
       {lastReview && lastReview.leftOut.length > 0 ? <LeftOutNote review={lastReview} /> : null}
       <BatchMembers batch={batch} subject={subject} />

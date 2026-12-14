@@ -4,7 +4,7 @@ import { MAX_EVIDENCE_LENGTH, recordVaHappened } from "../../api/exemptions.ts";
 import type { ConditionalExemption } from "../../api/submissions.ts";
 import { ClassifiedField } from "../../components/ClassifiedField.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
-import { useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
+import type { Refusal } from "../../hooks/useRefusal.ts";
 import { LapsedFlag } from "../shared/LapsedFlag.tsx";
 
 /**
@@ -25,12 +25,12 @@ function VaHappenedForm({
   const [vaDate, setVaDate] = useState("");
   const [evidence, setEvidence] = useState("");
   const [busy, setBusy] = useState(false);
-  const { problem, setProblem, refuse } = refusal;
+  const { problem, clear, refuse } = refusal;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    setProblem(undefined);
+    clear();
     try {
       await recordVaHappened(exemption.id, { vaDate, evidence });
       onRecorded();
@@ -126,18 +126,20 @@ function ExemptionNotice({ exemption }: { exemption: ConditionalExemption }) {
  * the day after the lapse date, though the lapse job has not run yet: ADR 0062); once recorded, waiting on a VA POC's
  * confirmation; then confirmed. A lapsed one says so: the VA Submission is back where it was before the request, with new
  * windows, or Not Endorsed. A refused recording reads the VA Submission again, which can turn the key false and take the
- * form away, so its problem is kept here and shown where the form was.
+ * form away, so its problem is held by the caller and shown where the form was.
  */
 export function ConditionalExemptionPanel({
   exemption,
   classification,
   onRecorded,
+  refusal,
 }: {
   exemption: ConditionalExemption;
   classification: string;
   onRecorded: () => void;
+  /** Held by the caller, which stays mounted when this panel goes. */
+  refusal: Refusal;
 }) {
-  const refusal = useRefusal(onRecorded);
   if (exemption.allowed.recordVa) {
     return (
       <section className="card" aria-labelledby="va-happened">

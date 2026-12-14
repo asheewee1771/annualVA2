@@ -10,6 +10,8 @@ import {
   type SubmissionState,
 } from "../../api/submissions.ts";
 import { AppLink } from "../../app/AppLink.tsx";
+import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { useRefusal } from "../../hooks/useRefusal.ts";
 import { useResource, type Resource } from "../../hooks/useResource.ts";
 import { ConditionalExemptionPanel } from "./ConditionalExemptionPanel.tsx";
 import { DeclarationForm, SubmitProblem } from "./DeclarationForm.tsx";
@@ -128,7 +130,9 @@ function ReadOnlyNotice({ submission, editable }: { submission: Submission | und
 
 /**
  * An Exemption on a scheduled VA shows where it stands: to record, to confirm, confirmed or lapsed (story 47). Not while
- * a new Exemption request waits on a VA POC: the VA Submission is frozen then, and the notice above says so.
+ * a new Exemption request waits on a VA POC: the VA Submission is frozen then, and the notice above says so. This stays
+ * mounted and holds the refusal of the VA happened form, so the read that follows a refused recording can take the whole
+ * panel away (the key turns false, or the VA Submission moves to Exemption Requested) and the problem still shows.
  */
 function ConditionalExemptionNotice({
   submission,
@@ -139,9 +143,19 @@ function ConditionalExemptionNotice({
   classification: string;
   onRecorded: () => void;
 }) {
+  const refusal = useRefusal(onRecorded);
   const conditional = submission?.conditionalExemption;
-  if (!conditional || submission.state === "EXEMPTION_REQUESTED") return null;
-  return <ConditionalExemptionPanel exemption={conditional} classification={classification} onRecorded={onRecorded} />;
+  if (!conditional || submission.state === "EXEMPTION_REQUESTED") {
+    return refusal.problem ? <ErrorPanel problem={refusal.problem} /> : null;
+  }
+  return (
+    <ConditionalExemptionPanel
+      exemption={conditional}
+      classification={classification}
+      onRecorded={onRecorded}
+      refusal={refusal}
+    />
+  );
 }
 
 /**
@@ -256,6 +270,7 @@ export function SubmissionPrepareScreen({
               reloadModes();
             }}
             onScanDateConfirmed={reloadReadiness}
+            reloadSubmission={submission.reload}
           />
           <FindingsSection
             submissionId={submissionId}

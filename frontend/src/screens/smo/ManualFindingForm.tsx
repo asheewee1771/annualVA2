@@ -1,12 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { enterManualFinding, MANUAL_LIMITS, type Severity } from "../../api/findings.ts";
-import { ApiError, type Problem } from "../../api/problem.ts";
 import { ClassifiedField } from "../../components/ClassifiedField.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import type { Refusal } from "../../hooks/useRefusal.ts";
 import { SEVERITY_LABELS } from "../shared/findingStatuses.ts";
 import type { ScanReport } from "../shared/scanReports.ts";
-
-const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
 
 const SEVERITIES: readonly Severity[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "INFORMATIONAL"];
 
@@ -23,35 +21,38 @@ const EMPTY: Readonly<Record<TextField, string>> = { title: "", identifier: "", 
 /**
  * Type in one Finding of a Scan Report whose tool cannot export a machine-readable report (story 23): its title,
  * identifier, package or rule and severity, each input with its classification label (IM8 dp-8) and the server's length
- * limit. The Finding joins the list below, marked Manually Entered, and needs a status like any other.
+ * limit. The Finding joins the list below, marked Manually Entered, and needs a status like any other. A refusal is held by
+ * the caller ({@link ManualFindingEntry} for the Scan Report's card), which stays mounted when the form goes.
  */
-export function ManualFindingForm({
+function ManualFindingForm({
   submissionId,
   report,
   classification,
   onEntered,
+  refusal,
 }: {
   submissionId: string;
   report: ScanReport;
   classification: string;
   onEntered: () => void;
+  refusal: Refusal;
 }) {
   const [values, setValues] = useState<Record<TextField, string>>(EMPTY);
   const [severity, setSeverity] = useState<Severity>("HIGH");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | undefined>(undefined);
+  const { problem, clear, refuse } = refusal;
   const idOf = (name: string): string => `manual-${report.type}-${name}`;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setProblem(undefined);
+    clear();
     try {
       await enterManualFinding(submissionId, { reportType: report.type, ...values, severity });
       setValues(EMPTY);
       onEntered();
     } catch (failure) {
-      setProblem(failure instanceof ApiError ? failure.problem : UNREACHABLE);
+      refuse(failure);
     } finally {
       setBusy(false);
     }
@@ -97,4 +98,25 @@ export function ManualFindingForm({
       </p>
     </form>
   );
+}
+
+/**
+ * The form to enter a Finding by hand while the Scan Report's `allowed.enterFindings` is true (ADR 0062). A refused entry
+ * reads the Scan Reports again (the key lives there), which can turn the key false and take the form away, so the refusal
+ * is held by the caller and its problem is shown here, where the form was.
+ */
+export function ManualFindingEntry({
+  enterFindings,
+  refusal,
+  ...form
+}: {
+  enterFindings: boolean;
+  submissionId: string;
+  report: ScanReport;
+  classification: string;
+  onEntered: () => void;
+  refusal: Refusal;
+}) {
+  if (enterFindings) return <ManualFindingForm {...form} refusal={refusal} />;
+  return refusal.problem ? <ErrorPanel problem={refusal.problem} /> : null;
 }

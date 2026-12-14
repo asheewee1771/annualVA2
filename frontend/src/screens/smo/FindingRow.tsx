@@ -6,7 +6,6 @@ import {
   type FindingStatus,
   type ReplacedFile,
 } from "../../api/findings.ts";
-import { ApiError, type Problem } from "../../api/problem.ts";
 import { fetchReportFileContent, type ReportFile } from "../../api/reportFiles.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
 import { useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
@@ -27,8 +26,6 @@ import { Editable } from "./Editable.tsx";
 import { ProposalFieldInput } from "./ProposalFieldInput.tsx";
 import { reportTitle } from "../shared/scanReports.ts";
 
-const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
-
 type Values = Partial<Record<FieldName, string>>;
 
 /** What the SMO/Tech Lead fills in to propose a status: the fields it requires, and the button that sends them. */
@@ -38,27 +35,31 @@ function ProposalForm({
   memos,
   classification,
   onProposed,
+  onRefused,
 }: {
   finding: Finding;
   status: FindingStatus;
   memos: readonly ReportFile[];
   classification: string;
   onProposed: () => void;
+  /** Reads the list again after a refusal that says the state moved on. */
+  onRefused: () => void;
 }) {
   const spec = statusSpec(status);
   const [values, setValues] = useState<Values>({});
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | undefined>(undefined);
+  // Kept here: the form is not taken away by a key (it is disabled by `Editable`), and a new choice of status is a new form.
+  const { problem, clear, refuse } = useRefusal(onRefused);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setProblem(undefined);
+    clear();
     try {
       await proposeStatus(finding.id, inputFor(spec, values));
       onProposed();
     } catch (failure) {
-      setProblem(failure instanceof ApiError ? failure.problem : UNREACHABLE);
+      refuse(failure);
     } finally {
       setBusy(false);
     }
@@ -108,7 +109,7 @@ function LastReportedIn({
     return <p className="muted">Last reported in {file.name}, which can no longer be downloaded</p>;
   }
   async function save() {
-    refusal.setProblem(undefined);
+    refusal.clear();
     try {
       saveFile(await fetchReportFileContent(submissionId, file));
     } catch (failure) {
@@ -195,27 +196,25 @@ function IdentifierCell({ finding }: { finding: Finding }) {
 
 /**
  * Deletes a Finding entered by hand that has no status yet (ticket 60), once asked. A deleted one's row goes, so the
- * caller reads the list again and moves the focus; a refused one keeps its row, shows the server's problem and has the list
- * read again.
+ * caller reads the list again and moves the focus; a refused one keeps its row, and its problem is held by the caller
+ * (the list, which also has the row's problem when the row is gone), since the read that follows a refusal that says the
+ * state moved can turn `allowed.delete` false and take this button away.
  */
 function DeleteFinding({
   finding,
-  onRefused,
+  refusal,
   onDeleted,
 }: {
   finding: Finding;
-  onRefused: () => void;
+  refusal: Refusal;
   onDeleted: (findingId: string) => void;
 }) {
-  const [problem, setProblem] = useState<Problem | undefined>(undefined);
-
   async function remove(): Promise<boolean> {
-    setProblem(undefined);
+    refusal.clear();
     try {
       await deleteManualFinding(finding.id);
     } catch (failure) {
-      setProblem(failure instanceof ApiError ? failure.problem : UNREACHABLE);
-      onRefused();
+      refusal.refuse(failure);
       return false;
     }
     onDeleted(finding.id);
@@ -223,17 +222,14 @@ function DeleteFinding({
   }
 
   return (
-    <>
-      <p>
-        <ConfirmDelete
-          name={finding.identifier}
-          what="Finding"
-          consequence="Delete this Finding entered by mistake?"
-          onDelete={remove}
-        />
-      </p>
-      {problem ? <ErrorPanel problem={problem} /> : null}
-    </>
+    <p>
+      <ConfirmDelete
+        name={finding.identifier}
+        what="Finding"
+        consequence="Delete this Finding entered by mistake?"
+        onDelete={remove}
+      />
+    </p>
   );
 }
 
@@ -252,6 +248,7 @@ export function FindingRow({
   classification,
   onProposed,
   onDeleted,
+  deleteRefusal,
 }: {
   submissionId: string;
   finding: Finding;
@@ -263,6 +260,8 @@ export function FindingRow({
   onProposed: () => void;
   /** The Finding was deleted: its row is about to go, so the list is read again and the focus moved. */
   onDeleted: (findingId: string) => void;
+  /** The held refusal of this Finding's Delete, shown here, where the button was. */
+  deleteRefusal: Refusal;
 }) {
   const [chosen, setChosen] = useState<FindingStatus | "">("");
   const proposal = finding.currentProposal;
@@ -310,8 +309,9 @@ export function FindingRow({
             </select>
           </Editable>
           {finding.allowed.delete ? (
-            <DeleteFinding finding={finding} onRefused={onProposed} onDeleted={onDeleted} />
+            <DeleteFinding finding={finding} refusal={deleteRefusal} onDeleted={onDeleted} />
           ) : null}
+          {deleteRefusal.problem ? <ErrorPanel problem={deleteRefusal.problem} /> : null}
         </td>
       </tr>
       {chosen ? (
@@ -324,6 +324,7 @@ export function FindingRow({
                 status={chosen}
                 memos={memos}
                 classification={classification}
+                onRefused={onProposed}
                 onProposed={() => {
                   setChosen("");
                   onProposed();

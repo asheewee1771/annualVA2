@@ -14,16 +14,15 @@ import {
 import type { ScanReportMode } from "../../api/scanReports.ts";
 import { ClassifiedField } from "../../components/ClassifiedField.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
-import { useKeyedRefusal, useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
+import { RefusalNotice } from "../../components/RefusalNotice.tsx";
+import { useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
 import { saveFile } from "../shared/saveFile.ts";
 import { ConfirmDelete } from "./ConfirmDelete.tsx";
 import { Editable } from "./Editable.tsx";
-import { ManualFindingForm } from "./ManualFindingForm.tsx";
+import { ManualFindingEntry } from "./ManualFindingForm.tsx";
 import { ScanDateForm } from "./ScanDateForm.tsx";
 import { ScanReportModeForm } from "./ScanReportModeForm.tsx";
 import type { ScanReport } from "../shared/scanReports.ts";
-
-const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
 
 /** What a file's status means to the person, in the order the stages run. */
 const STATUS_LABELS: Readonly<Record<PipelineStatus, string>> = {
@@ -51,16 +50,18 @@ function isRejected(file: ReportFile): boolean {
   return file.status.startsWith("REJECTED_");
 }
 
-function problemOf(failure: unknown): Problem {
-  return failure instanceof ApiError ? failure.problem : UNREACHABLE;
-}
-
 function megabytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function refusal(title: string, detail: string): Problem {
   return { type: "about:blank", title, status: 400, detail };
+}
+
+/** Shows the early feedback of a chosen file, or forgets the last problem when there is none. */
+function showEarly(held: Refusal, problem: Problem | undefined): void {
+  if (problem) held.refuse(new ApiError(problem));
+  else held.clear();
 }
 
 function hasExtension(file: File, extensions: readonly string[]): boolean {
@@ -113,7 +114,7 @@ function ReplaceForm({
   classification,
   onClose,
   onReplaced,
-  onProblem,
+  refusal: held,
 }: {
   submissionId: string;
   report: ScanReport;
@@ -121,7 +122,7 @@ function ReplaceForm({
   classification: string;
   onClose: () => void;
   onReplaced: () => void;
-  onProblem: (problem: Problem | undefined) => void;
+  refusal: Refusal;
 }) {
   const [chosen, setChosen] = useState<File | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -136,7 +137,7 @@ function ReplaceForm({
   function choose(event: ChangeEvent<HTMLInputElement>) {
     const next = event.target.files?.[0];
     const refused = next ? refusalFor(report, "MACHINE_READABLE", next) : undefined;
-    onProblem(refused);
+    showEarly(held, refused);
     setChosen(refused ? undefined : next);
   }
 
@@ -144,15 +145,17 @@ function ReplaceForm({
     event.preventDefault();
     if (!chosen) return;
     setBusy(true);
-    onProblem(undefined);
+    held.clear();
+    let reread = false;
     try {
       await replaceReportFile(submissionId, file.id, chosen);
       onClose();
     } catch (failure) {
-      onProblem(problemOf(failure));
+      reread = held.refuse(failure);
     } finally {
       setBusy(false);
-      onReplaced();
+      // A refusal that says the state moved has read the files again; any other outcome is read here.
+      if (!reread) onReplaced();
     }
   }
 
@@ -212,27 +215,26 @@ function FileChanges({
   file,
   onReplace,
   onDeleted,
-  onProblem,
+  refusal,
 }: {
   submissionId: string;
   file: ReportFile;
   onReplace: (file: ReportFile) => void;
-  onDeleted: (deleted: boolean) => void;
-  onProblem: (problem: Problem | undefined) => void;
+  onDeleted: () => void;
+  refusal: Refusal;
 }) {
   if (!file.allowed.replace && !file.allowed.delete) return null;
 
   async function remove(): Promise<boolean> {
-    onProblem(undefined);
-    let deleted = false;
+    refusal.clear();
     try {
       await deleteReportFile(submissionId, file.id);
-      deleted = true;
     } catch (failure) {
-      onProblem(problemOf(failure));
+      refusal.refuse(failure);
+      return false;
     }
-    onDeleted(deleted);
-    return deleted;
+    onDeleted();
+    return true;
   }
 
   return (
@@ -266,23 +268,24 @@ function FileRow({
   files,
   onReplace,
   onDeleted,
-  onProblem,
+  refusal,
 }: {
   submissionId: string;
   report: ScanReport;
   file: ReportFile;
   files: readonly ReportFile[];
   onReplace: (file: ReportFile) => void;
-  /** The deletion was answered: whether the file was deleted. The files are read again either way. */
-  onDeleted: (deleted: boolean) => void;
-  onProblem: (problem: Problem | undefined) => void;
+  /** The file was deleted: its row is about to go. */
+  onDeleted: () => void;
+  refusal: Refusal;
 }) {
   const replaced = file.replacesId === null ? undefined : files.find((other) => other.id === file.replacesId);
   async function save() {
+    refusal.clear();
     try {
       saveFile(await fetchReportFileContent(submissionId, file));
     } catch (failure) {
-      onProblem(problemOf(failure));
+      refusal.refuse(failure);
     }
   }
 
@@ -304,7 +307,7 @@ function FileRow({
         file={file}
         onReplace={onReplace}
         onDeleted={onDeleted}
-        onProblem={onProblem}
+        refusal={refusal}
       />
       {replaced ? <p className="muted">Rescan of {replaced.name}</p> : null}
       {file.message ? <p>{file.message}</p> : null}
@@ -325,14 +328,14 @@ function UploadForm({
   kind,
   classification,
   onUploaded,
-  onProblem,
+  refusal,
 }: {
   submissionId: string;
   report: ScanReport;
   kind: FileKind;
   classification: string;
   onUploaded: () => void;
-  onProblem: (problem: Problem | undefined) => void;
+  refusal: Refusal;
 }) {
   const [chosen, setChosen] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
@@ -350,15 +353,16 @@ function UploadForm({
   function choose(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     const refused = files.map((file) => refusalFor(report, kind, file)).find((problem) => problem !== undefined);
-    onProblem(refused);
+    showEarly(refusal, refused);
     setChosen(refused ? [] : files);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    onProblem(undefined);
+    refusal.clear();
     const remaining = [...chosen];
+    let reread = false;
     try {
       for (let next = remaining[0]; next !== undefined; next = remaining[0]) {
         await uploadReportFile(submissionId, report.type, kind, next);
@@ -366,11 +370,13 @@ function UploadForm({
       }
       form.current?.reset();
     } catch (failure) {
-      onProblem(problemOf(failure));
+      reread = refusal.refuse(failure);
     } finally {
       setChosen(remaining);
       setBusy(false);
-      onUploaded();
+      // Some files may have been sent before the one that failed. A refusal that says the state moved has read the files
+      // again; any other outcome is read here.
+      if (!reread) onUploaded();
     }
   }
 
@@ -417,7 +423,7 @@ function ScanDates({
   files: readonly ReportFile[];
   classification: string;
   /** The held refusal of one file: its problem marks only that file's inputs. */
-  refusalFor: (fileId: string) => Refusal;
+  refusalFor: (file: ReportFile) => Refusal;
   onConfirmed: () => void;
 }) {
   if (files.length === 0) return null;
@@ -437,29 +443,10 @@ function ScanDates({
           submissionId={submissionId}
           file={file}
           classification={classification}
-          refusal={refusalFor(file.id)}
+          refusal={refusalFor(file)}
           onConfirmed={onConfirmed}
         />
       ))}
-    </>
-  );
-}
-
-/** What a refused Confirm said, with the name of the file it was about, where its form was. */
-function ConfirmRefused({
-  files,
-  problem,
-  fileId,
-}: {
-  files: readonly ReportFile[];
-  problem: Problem | undefined;
-  fileId: string | undefined;
-}) {
-  if (!problem) return null;
-  return (
-    <>
-      <p className="muted">The scan date and target of {files.find((file) => file.id === fileId)?.name ?? "a file"}:</p>
-      <ErrorPanel problem={problem} />
     </>
   );
 }
@@ -472,15 +459,15 @@ function FileList({
   files,
   onReplace,
   onDeleted,
-  onProblem,
+  refusal,
 }: {
   submissionId: string;
   report: ScanReport;
   evidence: boolean;
   files: readonly ReportFile[];
   onReplace: (file: ReportFile) => void;
-  onDeleted: (deleted: boolean) => void;
-  onProblem: (problem: Problem | undefined) => void;
+  onDeleted: () => void;
+  refusal: Refusal;
 }) {
   if (files.length === 0) {
     return <p>{evidence ? "No supporting evidence attached yet." : "No files uploaded yet."}</p>;
@@ -496,7 +483,7 @@ function FileList({
           files={files}
           onReplace={onReplace}
           onDeleted={onDeleted}
-          onProblem={onProblem}
+          refusal={refusal}
         />
       ))}
     </ul>
@@ -518,6 +505,7 @@ function FileSection({
   classification,
   onChanged,
   onScanDateConfirmed,
+  onConfirmRefused,
 }: {
   submissionId: string;
   report: ScanReport;
@@ -527,12 +515,15 @@ function FileSection({
   classification: string;
   onChanged: () => void;
   onScanDateConfirmed: () => void;
+  onConfirmRefused: () => void;
 }) {
   // The problem of a refused action on a file, kept here and not in the control, since the files read again after a
-  // refusal that says the state moved can turn a key false and take the control away (ticket 75).
-  const { problem, setProblem } = useRefusal(onChanged);
-  // A refused Confirm is kept with the file it came from, which can also leave the list after a rescan.
-  const confirmRefusal = useKeyedRefusal(onChanged);
+  // refusal that says the state moved can turn a key false and take the control away (tickets 75 and 76). A refused
+  // Confirm is held with the file it came from (and its name), which can also leave the list after a rescan; the others
+  // have no record of their own. A refused Confirm reads the files and the VA Submission, whose answer the file's key
+  // includes, and not the Scan Reports (every read of them is an audit entry); the others read the files and the modes.
+  const refusals = useRefusal((key) => (key === undefined ? onChanged() : onConfirmRefused()));
+  const refusal = refusals.forKey();
   const [replacingId, setReplacingId] = useState<string | undefined>(undefined);
   // When the Replace form closes (sent or cancelled), the focus goes back to the files, whose list it was opened from.
   const heading = useRef<HTMLHeadingElement>(null);
@@ -546,7 +537,7 @@ function FileSection({
       kind={kind}
       classification={classification}
       onUploaded={onChanged}
-      onProblem={setProblem}
+      refusal={refusal}
     />
   );
   return (
@@ -566,14 +557,15 @@ function FileSection({
         evidence={evidence}
         files={files}
         onReplace={(file) => setReplacingId(file.id)}
-        onDeleted={(deleted) => {
+        onDeleted={() => {
           // A deleted file's row and its buttons go: the focus goes back to the files' heading. A refused deletion keeps
           // the row and the problem shows beside it; its Delete button takes the focus back while the file's
-          // `allowed.delete` stays true (the files are read again, and a key that turned false takes the button away).
-          if (deleted) heading.current?.focus();
+          // `allowed.delete` stays true (a refusal that says the state moved reads the files again, and a key that turned
+          // false takes the button away).
+          heading.current?.focus();
           onChanged();
         }}
-        onProblem={setProblem}
+        refusal={refusal}
       />
       {replacing ? (
         <ReplaceForm
@@ -587,18 +579,18 @@ function FileSection({
             heading.current?.focus();
           }}
           onReplaced={onChanged}
-          onProblem={setProblem}
+          refusal={refusal}
         />
       ) : null}
-      {problem ? <ErrorPanel problem={problem} /> : null}
+      {refusal.problem ? <ErrorPanel problem={refusal.problem} /> : null}
       <ScanDates
         submissionId={submissionId}
         files={files.filter(showsScanDate)}
         classification={classification}
-        refusalFor={confirmRefusal.forKey}
+        refusalFor={(file) => refusals.forKey(file.id, file.name)}
         onConfirmed={onScanDateConfirmed}
       />
-      <ConfirmRefused files={files} problem={confirmRefusal.problem} fileId={confirmRefusal.key} />
+      <RefusalNotice held={refusals.held} lead="The scan date and target of" shown={false} />
       {evidence ? <Editable>{uploadForm}</Editable> : uploadReportFiles ? uploadForm : null}
     </>
   );
@@ -623,6 +615,7 @@ export function ScanReportCard({
   onModeChanged,
   onFindingEntered,
   onScanDateConfirmed,
+  onConfirmRefused,
 }: {
   submissionId: string;
   report: ScanReport;
@@ -635,9 +628,14 @@ export function ScanReportCard({
   onFindingEntered: () => void;
   /** A scan date and target were confirmed: the age of the files is asked for again. */
   onScanDateConfirmed: () => void;
+  /** A scan date and target were refused: the files and the VA Submission, whose answer their keys include, are read again. */
+  onConfirmRefused: () => void;
 }) {
   // The report files are listed while there are some or the Scan Report takes them; the evidence section is always there.
   const uploadReportFiles = mode?.allowed.uploadReportFiles ?? false;
+  // The refusals of the mode form and of the Finding form are held here, which stays mounted when the read that follows a
+  // refusal that says the state moved (the keys live in the Scan Reports) takes the form away or makes it again.
+  const refusals = useRefusal(onModeChanged);
   const kinds: readonly FileKind[] =
     uploadReportFiles || files.some((file) => file.kind === "MACHINE_READABLE")
       ? ["MACHINE_READABLE", "EVIDENCE"]
@@ -655,17 +653,18 @@ export function ScanReportCard({
             current={mode}
             classification={classification}
             onChanged={onModeChanged}
+            refusal={refusals.forKey("mode")}
           />
         </Editable>
       ) : null}
-      {mode?.allowed.enterFindings ? (
-        <ManualFindingForm
-          submissionId={submissionId}
-          report={report}
-          classification={classification}
-          onEntered={onFindingEntered}
-        />
-      ) : null}
+      <ManualFindingEntry
+        enterFindings={mode?.allowed.enterFindings ?? false}
+        submissionId={submissionId}
+        report={report}
+        classification={classification}
+        onEntered={onFindingEntered}
+        refusal={refusals.forKey("manual")}
+      />
       {kinds.map((kind) => (
         <FileSection
           key={kind}
@@ -677,6 +676,7 @@ export function ScanReportCard({
           classification={classification}
           onChanged={onChanged}
           onScanDateConfirmed={onScanDateConfirmed}
+          onConfirmRefused={onConfirmRefused}
         />
       ))}
     </section>

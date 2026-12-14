@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { ApiError, type Problem } from "../api/problem.ts";
 
 const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
@@ -12,46 +12,54 @@ function stateMoved(problem: Problem): boolean {
   return problem.status === 409 || problem.status === 410 || problem.status === 404;
 }
 
-/**
- * A refused action's problem and the way to hold it. Keep it in the component that stays mounted (the section, not the
- * control whose Allowed Action may turn false once the screen is read again), and show it where the control was: it then
- * outlives the control. `refuse` stores the problem of a failed call and, when the refusal says the state moved on, calls
- * `reread` once so the keys are current; it never reads at any other time (every read of some resources is an audit
- * entry).
- */
-export function useRefusal(reread: () => void) {
-  const [problem, setProblem] = useState<Problem | undefined>(undefined);
-  const refuse = useCallback(
-    (failure: unknown) => {
-      const refused = failure instanceof ApiError ? failure.problem : UNREACHABLE;
-      setProblem(refused);
-      if (stateMoved(refused)) reread();
-    },
-    [reread],
-  );
-  return { problem, setProblem, refuse };
+/** What a control is given to report a refused action: the problem to show, and the two ways to change it. */
+export interface Refusal {
+  /** The problem of this control's last refused action, until it is tried again. */
+  problem: Problem | undefined;
+  /**
+   * Keeps the problem of a failed call (any failure; one that is not an `ApiError` reads as the server being
+   * unreachable) and, when the refusal says the state moved on, reads the screen again once. Returns whether it did, so a
+   * caller that reads anyway after its own call does not read twice.
+   */
+  refuse: (failure: unknown) => boolean;
+  /** Forgets the problem: the action is being tried again. */
+  clear: () => void;
 }
 
-export type Refusal = ReturnType<typeof useRefusal>;
+/** The refusal on hold: whose it is (`key`, with a `label` to name it where the control is not), and its problem. */
+export interface Held {
+  key: string | undefined;
+  label: string | undefined;
+  problem: Problem;
+}
 
 /**
- * One held refusal for a list of controls, one per record: the problem is kept with the key of the record it came from
- * (a file's id), so it shows, and marks a field invalid, only for that record. `forKey(key)` is the {@link Refusal} to
- * hand to that record's control; `key` and `problem` say what to show where the controls were.
+ * The one way a screen holds a refused action's problem and catches up with the server. Keep it in the component that
+ * stays mounted (the section, the list, the screen), not in a control whose Allowed Action may turn false once the screen
+ * is read again, and show the problem where the control was: it then outlives the control. The result is the {@link
+ * Refusal} of an action with no record of its own; `forKey(key, label)` is the Refusal of one record's action in a list
+ * (a file, a Finding), whose problem then shows, and marks a field invalid, only for that record, and `held` says what is
+ * on hold for the places that show it away from its record. One problem is held at a time: a new refusal replaces it.
+ * `reread` is called once after a refusal that says the state moved (with the key of the record), and never at any other
+ * time, since every read of some resources is an audit entry.
  */
-export function useKeyedRefusal(reread: () => void) {
-  const held = useRefusal(reread);
-  const [key, setKey] = useState<string | undefined>(undefined);
-  const forKey = (own: string): Refusal => ({
-    problem: key === own ? held.problem : undefined,
-    setProblem: (problem) => {
-      setKey(own);
-      held.setProblem(problem);
-    },
-    refuse: (failure) => {
-      setKey(own);
-      held.refuse(failure);
-    },
-  });
-  return { key, problem: held.problem, forKey };
+export function useRefusal(reread: (key: string | undefined) => void) {
+  const [held, setHeld] = useState<Held | undefined>(undefined);
+  function forKey(key?: string, label?: string): Refusal {
+    return {
+      problem: held && held.key === key ? held.problem : undefined,
+      refuse: (failure) => {
+        const problem = failure instanceof ApiError ? failure.problem : UNREACHABLE;
+        setHeld({ key, label, problem });
+        const moved = stateMoved(problem);
+        if (moved) reread(key);
+        return moved;
+      },
+      clear: () => setHeld(undefined),
+    };
+  }
+  return { ...forKey(), held, forKey };
 }
+
+/** What {@link useRefusal} returns, for a component that hands the held refusal on to the records of a list. */
+export type Refusals = ReturnType<typeof useRefusal>;

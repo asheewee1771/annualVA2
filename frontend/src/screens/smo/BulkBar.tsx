@@ -1,12 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { MAX_BATCH_SIZE, proposeInBulk, type FindingStatus } from "../../api/findings.ts";
-import { ApiError, type Problem } from "../../api/problem.ts";
 import type { ReportFile } from "../../api/reportFiles.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { useRefusal } from "../../hooks/useRefusal.ts";
 import { inputFor, statusSpec, STATUSES, type FieldName } from "../shared/findingStatuses.ts";
 import { ProposalFieldInput } from "./ProposalFieldInput.tsx";
-
-const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
 
 type Values = Partial<Record<FieldName, string>>;
 
@@ -21,6 +19,7 @@ export function BulkBar({
   memos,
   classification,
   onApplied,
+  onRefused,
   onClear,
 }: {
   submissionId: string;
@@ -28,12 +27,14 @@ export function BulkBar({
   memos: readonly ReportFile[];
   classification: string;
   onApplied: () => void;
+  /** Reads the list again after a refusal that says the state moved on. */
+  onRefused: () => void;
   onClear: () => void;
 }) {
   const [status, setStatus] = useState<FindingStatus | "">("");
   const [values, setValues] = useState<Values>({});
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | undefined>(undefined);
+  const { problem, clear, refuse } = useRefusal(onRefused);
   const count = selectedIds.length;
   const tooMany = count > MAX_BATCH_SIZE;
 
@@ -41,14 +42,14 @@ export function BulkBar({
     event.preventDefault();
     if (!status || tooMany) return;
     setBusy(true);
-    setProblem(undefined);
+    clear();
     try {
       await proposeInBulk(submissionId, selectedIds, inputFor(statusSpec(status), values));
       setStatus("");
       setValues({});
       onApplied();
     } catch (failure) {
-      setProblem(failure instanceof ApiError ? failure.problem : UNREACHABLE);
+      refuse(failure);
     } finally {
       setBusy(false);
     }
@@ -73,7 +74,7 @@ export function BulkBar({
           onChange={(event) => {
             setStatus(event.target.value as FindingStatus | "");
             setValues({});
-            setProblem(undefined);
+            clear();
           }}
         >
           <option value="">Choose a status…</option>

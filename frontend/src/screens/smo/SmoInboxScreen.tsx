@@ -1,11 +1,11 @@
 import { useCallback, useState } from "react";
 import { dayLabel } from "../../api/cycles.ts";
 import { fetchSmoInbox, type InboxGroup, type InboxSystem, type NextAction } from "../../api/dashboards.ts";
-import { ApiError, type Problem } from "../../api/problem.ts";
 import { startSubmission } from "../../api/submissions.ts";
 import { AppLink } from "../../app/AppLink.tsx";
 import { navigate } from "../../app/router.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { useRefusal } from "../../hooks/useRefusal.ts";
 import { useResource } from "../../hooks/useResource.ts";
 import { useSelectedCycle } from "../../app/CycleChoice.tsx";
 import { HandledOutsideSection } from "../shared/HandledOutsideSection.tsx";
@@ -37,8 +37,6 @@ function nextLabel({ state, nextAction, nextActionDueOn }: InboxSystem): string 
   const action = ACTION_LABELS[nextAction];
   return nextActionDueOn ? `${action} by ${dayLabel(nextActionDueOn)}` : action;
 }
-
-const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
 
 /** A way to request an Exemption, while the server's `allowed.requestExemption` says the System can take one. */
 function ExemptionAction({ system }: { system: InboxSystem }) {
@@ -192,20 +190,21 @@ export function SmoInboxScreen() {
   const load = useCallback(() => fetchSmoInbox(cycle), [cycle]);
   const inbox = useResource(load);
   const [startingId, setStartingId] = useState<string | undefined>(undefined);
-  const [startProblem, setStartProblem] = useState<Problem | undefined>(undefined);
   const { reload } = inbox;
+  // A refused start reads the inbox again when it says the state moved; the problem is held here, which stays mounted
+  // when the read takes the System's Start away.
+  const { problem: startProblem, clear, refuse } = useRefusal(reload);
   const inboxCycle = inbox.data?.cycle;
 
   /** Starts the VA Submission for the System in the Cycle on screen and opens its prepare screen. */
   async function start(system: InboxSystem) {
     setStartingId(system.id);
-    setStartProblem(undefined);
+    clear();
     try {
       const started = await startSubmission(system.id, inboxCycle);
       navigate(submissionPath(started.id));
     } catch (failure) {
-      setStartProblem(failure instanceof ApiError ? failure.problem : UNREACHABLE);
-      reload();
+      refuse(failure);
     } finally {
       setStartingId(undefined);
     }
