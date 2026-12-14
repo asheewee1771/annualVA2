@@ -33,3 +33,25 @@ export function useRefusal(reread: () => void) {
 }
 
 export type Refusal = ReturnType<typeof useRefusal>;
+
+/**
+ * One held refusal for a list of controls, one per record: the problem is kept with the key of the record it came from
+ * (a file's id), so it shows, and marks a field invalid, only for that record. `forKey(key)` is the {@link Refusal} to
+ * hand to that record's control; `key` and `problem` say what to show where the controls were.
+ */
+export function useKeyedRefusal(reread: () => void) {
+  const held = useRefusal(reread);
+  const [key, setKey] = useState<string | undefined>(undefined);
+  const forKey = (own: string): Refusal => ({
+    problem: key === own ? held.problem : undefined,
+    setProblem: (problem) => {
+      setKey(own);
+      held.setProblem(problem);
+    },
+    refuse: (failure) => {
+      setKey(own);
+      held.refuse(failure);
+    },
+  });
+  return { key, problem: held.problem, forKey };
+}

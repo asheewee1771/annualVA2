@@ -14,7 +14,7 @@ import {
 import type { ScanReportMode } from "../../api/scanReports.ts";
 import { ClassifiedField } from "../../components/ClassifiedField.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
-import { useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
+import { useKeyedRefusal, useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
 import { saveFile } from "../shared/saveFile.ts";
 import { ConfirmDelete } from "./ConfirmDelete.tsx";
 import { Editable } from "./Editable.tsx";
@@ -410,13 +410,14 @@ function ScanDates({
   submissionId,
   files,
   classification,
-  refusal,
+  refusalFor,
   onConfirmed,
 }: {
   submissionId: string;
   files: readonly ReportFile[];
   classification: string;
-  refusal: Refusal;
+  /** The held refusal of one file: its problem marks only that file's inputs. */
+  refusalFor: (fileId: string) => Refusal;
   onConfirmed: () => void;
 }) {
   if (files.length === 0) return null;
@@ -436,10 +437,29 @@ function ScanDates({
           submissionId={submissionId}
           file={file}
           classification={classification}
-          refusal={refusal}
+          refusal={refusalFor(file.id)}
           onConfirmed={onConfirmed}
         />
       ))}
+    </>
+  );
+}
+
+/** What a refused Confirm said, with the name of the file it was about, where its form was. */
+function ConfirmRefused({
+  files,
+  problem,
+  fileId,
+}: {
+  files: readonly ReportFile[];
+  problem: Problem | undefined;
+  fileId: string | undefined;
+}) {
+  if (!problem) return null;
+  return (
+    <>
+      <p className="muted">The scan date and target of {files.find((file) => file.id === fileId)?.name ?? "a file"}:</p>
+      <ErrorPanel problem={problem} />
     </>
   );
 }
@@ -510,8 +530,9 @@ function FileSection({
 }) {
   // The problem of a refused action on a file, kept here and not in the control, since the files read again after a
   // refusal that says the state moved can turn a key false and take the control away (ticket 75).
-  const refusal = useRefusal(onChanged);
-  const { problem, setProblem } = refusal;
+  const { problem, setProblem } = useRefusal(onChanged);
+  // A refused Confirm is kept with the file it came from, which can also leave the list after a rescan.
+  const confirmRefusal = useKeyedRefusal(onChanged);
   const [replacingId, setReplacingId] = useState<string | undefined>(undefined);
   // When the Replace form closes (sent or cancelled), the focus goes back to the files, whose list it was opened from.
   const heading = useRef<HTMLHeadingElement>(null);
@@ -574,9 +595,10 @@ function FileSection({
         submissionId={submissionId}
         files={files.filter(showsScanDate)}
         classification={classification}
-        refusal={refusal}
+        refusalFor={confirmRefusal.forKey}
         onConfirmed={onScanDateConfirmed}
       />
+      <ConfirmRefused files={files} problem={confirmRefusal.problem} fileId={confirmRefusal.key} />
       {evidence ? <Editable>{uploadForm}</Editable> : uploadReportFiles ? uploadForm : null}
     </>
   );

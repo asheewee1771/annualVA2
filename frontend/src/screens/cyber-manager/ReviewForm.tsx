@@ -10,17 +10,10 @@ import { useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
  * decides what is kept and answers a problem, shown here and linked to the comment box, when it refuses. A refusal that
  * says the item changed or moved on since it was read (a new proposal or justification, or the VA Submission left In
  * Review) makes the screen read it again, as it does after a review. Where that read can turn the control's key false
- * and so unmount this form, the caller passes the `refusal` it keeps itself and shows the problem where the form was.
+ * and so unmount this form, the caller uses {@link HeldReviewForm}, keeps the refusal itself and shows the problem where
+ * the form was.
  */
-export function ReviewForm({
-  idPrefix,
-  subject,
-  classification,
-  send,
-  onReviewed,
-  actionSuffix = "",
-  refusal,
-}: {
+interface ReviewFormProps {
   idPrefix: string;
   /** What is reviewed, in words, for the comment's label and the buttons' accessible names. */
   subject: string;
@@ -29,13 +22,27 @@ export function ReviewForm({
   onReviewed: () => void;
   /** Words after Confirm and Dispute on the buttons, such as " batch"; none for one item. */
   actionSuffix?: string;
-  /** The problem held by a component that stays mounted; the form holds its own when there is none. */
-  refusal?: Refusal;
-}) {
+}
+
+/** The form with a refusal of its own, for a caller whose control is not taken away by the read that follows a refusal. */
+export function ReviewForm(props: ReviewFormProps) {
+  const refusal = useRefusal(props.onReviewed);
+  return <HeldReviewForm {...props} refusal={refusal} />;
+}
+
+/** The form with the refusal held by the caller, which stays mounted when the form is taken away. */
+export function HeldReviewForm({
+  idPrefix,
+  subject,
+  classification,
+  send,
+  onReviewed,
+  actionSuffix = "",
+  refusal,
+}: ReviewFormProps & { refusal: Refusal }) {
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
-  const own = useRefusal(onReviewed);
-  const { problem, setProblem, refuse } = refusal ?? own;
+  const { problem, setProblem, refuse } = refusal;
   const commentId = `${idPrefix}-comment`;
   const problemId = `${idPrefix}-problem`;
 

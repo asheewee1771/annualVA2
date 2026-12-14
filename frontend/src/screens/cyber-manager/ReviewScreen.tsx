@@ -13,7 +13,7 @@ import { STATE_LABELS } from "../shared/systemStates.ts";
 import { BatchesSection } from "./BatchesSection.tsx";
 import { auditHistoryPath, CM_INBOX_PATH } from "./paths.ts";
 import { CHANGED_SINCE_LAST_REVIEW, NOT_IN_A_BATCH, ReviewFindingsList } from "./ReviewFindingsList.tsx";
-import { ReviewForm } from "./ReviewForm.tsx";
+import { HeldReviewForm } from "./ReviewForm.tsx";
 import { FinishReview } from "./FinishReview.tsx";
 import { ReviewSessionContext, useReviewSession, type ReviewSession } from "./reviewSession.ts";
 
@@ -27,7 +27,7 @@ function JustificationReview({ report }: { report: ScanReportMode }) {
   const refusal = useRefusal(reviewed);
   if (report.allowed.reviewJustification) {
     return (
-      <ReviewForm
+      <HeldReviewForm
         idPrefix={`review-${report.reportType}`}
         subject={`the not-applicable justification of ${reportTitle(report.reportType)}`}
         classification={classification}
