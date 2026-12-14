@@ -81,3 +81,6 @@ Left, with reasons:
 - Comment lines over 120 columns: Prettier does not wrap comments; not changed.
 - `ConditionalExemptionNotice` shows a bare problem with no lead line: left (its text is the server's, and the panel's own heading is gone with it); worth a look in the walk.
 - A refused Confirm no longer reads the Scan Report modes unless `allowed.edit` flips (permitted by edge 1): to check in the browser walk, which is still not done.
+
+**2026-12-14, refinement by the user (the /code-reviewer's code-review Medium): a 403 of type `csrf-rejected` or `step-up-required` does not count as state moved.** The client already refreshes the CSRF token or sends the person to a fresh sign-in for those, so a re-read would only add an audited read. `stateMoved` reads the status and the problem's `type`, never its text. Every other 403 re-reads once.
+
