@@ -34,8 +34,20 @@ interface DashboardSystem {
   exemptionLapsed: boolean;
 }
 
+/**
+ * What the signed-in person may do with a System now (ADR 0062), by the rules the commands refuse by: the screen offers
+ * a control only when its key is true, and shows the server's problem when a stale key is pressed.
+ */
+interface InboxAllowed {
+  /** Start its VA Submission: Not Started, the VA Cycle open, and no segregation-of-duties conflict. */
+  start: boolean;
+  /** Request an Exemption for it: a state before Endorsed with nothing pending, the VA Cycle open, no conflict. */
+  requestExemption: boolean;
+}
+
 /** One of the SMO/Tech Lead's own Systems. */
 export interface InboxSystem extends DashboardSystem {
+  allowed: InboxAllowed;
   /** What is next; null once the VA Submission is in a final state. */
   nextAction: NextAction | null;
   /** The last day of the window the state waits on; null when no window runs (frozen, or final). */

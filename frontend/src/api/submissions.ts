@@ -97,6 +97,16 @@ export interface ConditionalExemption {
   lapsedAt: string | null;
   /** Neither confirmed nor lapsed yet. */
   conditional: boolean;
+  /** What the signed-in person may do to it now (ADR 0062). */
+  allowed: ExemptionAllowed;
+}
+
+/**
+ * Record that the scheduled VA happened: the System's SMO/Tech Lead, its VA Submission Exempted, no segregation-of-duties
+ * conflict, nothing recorded yet and the lapse date not passed today (false the day after it, before the lapse job runs).
+ */
+interface ExemptionAllowed {
+  recordVa: boolean;
 }
 
 /** The fixed Declaration wording the SMO/Tech Lead accepts when submitting. */
