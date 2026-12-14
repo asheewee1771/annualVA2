@@ -1,0 +1,30 @@
+# 75: A refused action keeps its problem on screen and the screen catches up with the server
+
+**Spec:** [Annual VA spec](../spec.md); follow-up found by the reviews of tickets 70 to 73 (ADR 0062).
+**Release:** 1
+**What to build:** The screens now offer a control only while the server's `allowed` key for it is true (ADR 0062). That fixed what is offered, but two problems are left when a stale screen acts. Both were raised by the react check or the reviewer in tickets 70, 71, 72 and 73, were not fixed there because each ticket's scope was the keys, and are the same family:
+
+1. **The refused action's problem is lost when its key flips false.** A control that is refused with a 409 reads the VA Submission or the list again; the key is now false, so the parent unmounts the control, and with it the component state that held the server's problem. The user sees the control vanish with no reason.
+   - Cyber Manager's justification review: `ReviewForm.tsx` (`problem` in `useState`), mounted by `ReviewedJustifications` in `ReviewScreen.tsx` only while `allowed.reviewJustification` is true. A refused review (for example `invalid-transition` after the VA Submission was returned) makes the key false.
+   - The VA happened form: `VaHappenedForm` in `ConditionalExemptionPanel.tsx` keeps `problem` in state and calls `onRecorded()` on a 409; the panel renders the form only while `allowed.recordVa` is true. It happens only when the page was open across the lapse date, since the key is already false on a load after that date.
+   - A refused Confirm of a scan date and target: `ConfirmForm` in `ScanDateForm.tsx` shows its problem, and `ScanDateForm` mounts it only while `file.allowed.confirm` is true, so a re-read that turns the key false (for instance after the VA Submission is submitted in another tab) takes the problem with it. Verify whether the form re-reads on a refusal at all (it calls `onSaved` only on success); if it does not, this is the second problem below instead.
+2. **A refused action does not make the screen re-read.** The key stays true on a screen that the server has already moved past, so the control stays offered and is refused again.
+   - A refused Download of a replaced file: `LastReportedIn` in `FindingRow.tsx` sets the problem in the parent and does not re-read, so `allowed.download` stays true.
+   - Any of the controls in 1 that does not re-read on a refusal.
+
+The fix is one small, shared way for a screen to hold a refusal and catch up, used by every control above. Recommended shape (a choice for the implementer to confirm against the code, recorded in the ticket's comments): the problem is kept in the component that stays mounted (the parent or the section, not the control that the key unmounts), shown where the control was, and a refusal with status 409 (the server saying the state moved) makes the section read its resource again, while a 400 (a bad field) keeps the control and shows the problem against the field, as it does now. Do not re-read at each poll: every read of the Scan Reports and of some lists is an audit entry (ticket 72's note), so re-read only after a refusal.
+
+**Blocked by:** none
+**Status:** ready-for-agent
+**Effort (orchestrator estimate):** not estimated; small to medium. Front end only, unless the check below finds a control whose refusal answer is not a problem with a status.
+
+- [ ] Each of the controls named above (justification review, VA happened, Confirm scan date, Download of a replaced file) keeps the server's problem on screen after a refusal even when its key turns false, shown where the control was, and a 409 makes the screen read its data again so the keys are current.
+- [ ] A 400 (a wrong field) behaves as before: the control stays, the problem is linked to its field.
+- [ ] No business rule is worked out in the browser: the screen still offers a control only from `allowed`, and the new code reads only the problem's status, as the screens already do.
+- [ ] No new read at each poll; the reads that do happen after a refusal are the ones the screen already makes. If a control's refusal is not an `ApiError` with a status, say so in the comments and keep the problem as before.
+- [ ] `cd frontend && npm run check` passes. Tests stay on Seam 1 (no React tests); if a back-end answer must change to make a refusal carry a status, add a Seam 1 test for it and run the back-end gate too.
+- [ ] A walk in the browser (`/browser-test` or by hand, on a `dev-local` setup) of at least two of the cases: a Cyber Manager's review screen left open while the VA Submission is returned, then Confirm clicked; an SMO's prepare screen left open while the VA Submission is submitted in another tab, then Confirm clicked. Record what was seen under Verification.
+
+## Comments
+
+**2026-12-14, raised by the agent at the user's request:** the user asked for this write-up after tickets 70 to 74 were merged. Not yet approved for scope. Sources: ticket 70's react check (Confirm and Download), ticket 72's reviewer (`ReviewForm`), ticket 73's reviewer (`VaHappenedForm`), and the IM8 manual-review items of tickets 70 and 71 (a stale-screen walk in the SIT).
