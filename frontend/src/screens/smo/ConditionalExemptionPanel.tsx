@@ -1,28 +1,31 @@
 import { useState, type FormEvent } from "react";
 import { dayLabel } from "../../api/cycles.ts";
 import { MAX_EVIDENCE_LENGTH, recordVaHappened } from "../../api/exemptions.ts";
-import { ApiError, type Problem } from "../../api/problem.ts";
 import type { ConditionalExemption } from "../../api/submissions.ts";
 import { ClassifiedField } from "../../components/ClassifiedField.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
 import { LapsedFlag } from "../shared/LapsedFlag.tsx";
 
-const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
-
-/** The VA happened form: the day and what shows it. Every check is the server's; its problem names the wrong field. */
+/**
+ * The VA happened form: the day and what shows it. Every check is the server's; its problem names the wrong field. The
+ * refusal is held by the panel, which stays mounted when a read again turns `allowed.recordVa` false.
+ */
 function VaHappenedForm({
   exemption,
   classification,
   onRecorded,
+  refusal,
 }: {
   exemption: ConditionalExemption;
   classification: string;
   onRecorded: () => void;
+  refusal: Refusal;
 }) {
   const [vaDate, setVaDate] = useState("");
   const [evidence, setEvidence] = useState("");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | undefined>(undefined);
+  const { problem, setProblem, refuse } = refusal;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -32,10 +35,8 @@ function VaHappenedForm({
       await recordVaHappened(exemption.id, { vaDate, evidence });
       onRecorded();
     } catch (failure) {
-      const refused = failure instanceof ApiError ? failure.problem : UNREACHABLE;
-      setProblem(refused);
+      refuse(failure);
       setBusy(false);
-      if (refused.status === 409) onRecorded();
     }
   }
 
@@ -82,35 +83,8 @@ function VaHappenedForm({
   );
 }
 
-/**
- * Where a conditional Exemption stands for its SMO/Tech Lead (story 47): the VA happened form and the day it lapses by
- * while the server says it may be recorded (`allowed.recordVa`, which reads today from its clock, so the form goes on
- * the day after the lapse date, though the lapse job has not run yet: ADR 0062); once recorded, waiting on a VA POC's
- * confirmation; then confirmed. A lapsed one says so: the VA Submission is back where it was before the request, with new
- * windows, or Not Endorsed.
- */
-export function ConditionalExemptionPanel({
-  exemption,
-  classification,
-  onRecorded,
-}: {
-  exemption: ConditionalExemption;
-  classification: string;
-  onRecorded: () => void;
-}) {
-  if (exemption.allowed.recordVa) {
-    return (
-      <section className="card" aria-labelledby="va-happened">
-        <h3 id="va-happened">Record the scheduled VA</h3>
-        <p>
-          Conditional: this Exemption rests on a VA scheduled for {dayLabel(exemption.vaDate)}. Record that it happened
-          by {dayLabel(exemption.lapsesOn)}, or the Exemption lapses and the VA Submission goes back where it was before
-          the request, with two weeks to submit.
-        </p>
-        <VaHappenedForm exemption={exemption} classification={classification} onRecorded={onRecorded} />
-      </section>
-    );
-  }
+/** Where a conditional Exemption stands when there is no form: waiting on a VA POC, confirmed, lapsed, or not recordable. */
+function ExemptionNotice({ exemption }: { exemption: ConditionalExemption }) {
   if (exemption.lapsedAt) {
     return (
       <div className="notice" role="status">
@@ -143,5 +117,49 @@ export function ConditionalExemptionPanel({
     <div className="notice" role="status">
       <p>Conditional: the scheduled VA cannot be recorded here now.</p>
     </div>
+  );
+}
+
+/**
+ * Where a conditional Exemption stands for its SMO/Tech Lead (story 47): the VA happened form and the day it lapses by
+ * while the server says it may be recorded (`allowed.recordVa`, which reads today from its clock, so the form goes on
+ * the day after the lapse date, though the lapse job has not run yet: ADR 0062); once recorded, waiting on a VA POC's
+ * confirmation; then confirmed. A lapsed one says so: the VA Submission is back where it was before the request, with new
+ * windows, or Not Endorsed. A refused recording reads the VA Submission again, which can turn the key false and take the
+ * form away, so its problem is kept here and shown where the form was.
+ */
+export function ConditionalExemptionPanel({
+  exemption,
+  classification,
+  onRecorded,
+}: {
+  exemption: ConditionalExemption;
+  classification: string;
+  onRecorded: () => void;
+}) {
+  const refusal = useRefusal(onRecorded);
+  if (exemption.allowed.recordVa) {
+    return (
+      <section className="card" aria-labelledby="va-happened">
+        <h3 id="va-happened">Record the scheduled VA</h3>
+        <p>
+          Conditional: this Exemption rests on a VA scheduled for {dayLabel(exemption.vaDate)}. Record that it happened
+          by {dayLabel(exemption.lapsesOn)}, or the Exemption lapses and the VA Submission goes back where it was before
+          the request, with two weeks to submit.
+        </p>
+        <VaHappenedForm
+          exemption={exemption}
+          classification={classification}
+          onRecorded={onRecorded}
+          refusal={refusal}
+        />
+      </section>
+    );
+  }
+  return (
+    <>
+      <ExemptionNotice exemption={exemption} />
+      {refusal.problem ? <ErrorPanel problem={refusal.problem} /> : null}
+    </>
   );
 }

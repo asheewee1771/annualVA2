@@ -1,17 +1,16 @@
 import { useState } from "react";
 import { MAX_COMMENT_LENGTH, type ReviewDecision, type ReviewInput } from "../../api/findings.ts";
-import { ApiError, type Problem } from "../../api/problem.ts";
 import { ClassifiedField } from "../../components/ClassifiedField.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
-
-const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
+import { useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
 
 /**
  * Confirm or Dispute one item (story 50), or a whole Bulk-set batch (story 51): a comment box, required to Dispute and optional to confirm, labelled with what
  * it is about and its classification (IM8 dp-8) and limited to the server's length, and the two buttons. The server
- * decides what is kept and answers a problem, shown here and linked to the comment box, when it refuses. A 409 means the
- * item changed or moved on since it was read (a new proposal or justification, or the VA Submission left In Review), so
- * the screen reads it again, as it does after a review.
+ * decides what is kept and answers a problem, shown here and linked to the comment box, when it refuses. A refusal that
+ * says the item changed or moved on since it was read (a new proposal or justification, or the VA Submission left In
+ * Review) makes the screen read it again, as it does after a review. Where that read can turn the control's key false
+ * and so unmount this form, the caller passes the `refusal` it keeps itself and shows the problem where the form was.
  */
 export function ReviewForm({
   idPrefix,
@@ -20,6 +19,7 @@ export function ReviewForm({
   send,
   onReviewed,
   actionSuffix = "",
+  refusal,
 }: {
   idPrefix: string;
   /** What is reviewed, in words, for the comment's label and the buttons' accessible names. */
@@ -29,10 +29,13 @@ export function ReviewForm({
   onReviewed: () => void;
   /** Words after Confirm and Dispute on the buttons, such as " batch"; none for one item. */
   actionSuffix?: string;
+  /** The problem held by a component that stays mounted; the form holds its own when there is none. */
+  refusal?: Refusal;
 }) {
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | undefined>(undefined);
+  const own = useRefusal(onReviewed);
+  const { problem, setProblem, refuse } = refusal ?? own;
   const commentId = `${idPrefix}-comment`;
   const problemId = `${idPrefix}-problem`;
 
@@ -44,9 +47,7 @@ export function ReviewForm({
       setComment("");
       onReviewed();
     } catch (failure) {
-      const refused = failure instanceof ApiError ? failure.problem : UNREACHABLE;
-      setProblem(refused);
-      if (refused.status === 409) onReviewed();
+      refuse(failure);
     } finally {
       setBusy(false);
     }

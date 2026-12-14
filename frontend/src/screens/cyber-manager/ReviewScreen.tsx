@@ -4,6 +4,7 @@ import { fetchSubmission, type Submission } from "../../api/submissions.ts";
 import { AppLink } from "../../app/AppLink.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
 import { FilterChips, type Chip } from "../../components/FilterChips.tsx";
+import { useRefusal } from "../../hooks/useRefusal.ts";
 import { useResource, type Resource } from "../../hooks/useResource.ts";
 import { NotAllowedNow } from "../shared/NotAllowedNow.tsx";
 import { NotApplicableSection } from "../shared/NotApplicableSection.tsx";
@@ -17,22 +18,40 @@ import { FinishReview } from "./FinishReview.tsx";
 import { ReviewSessionContext, useReviewSession, type ReviewSession } from "./reviewSession.ts";
 
 /**
- * The Scan Reports marked not applicable: each justification, clearly marked, with its review and, where the server's
- * `allowed.reviewJustification` for it is true, Confirm and Dispute.
+ * Confirm and Dispute for one justification where the server's `allowed.reviewJustification` for it is true. A refused
+ * review reads the screen again, which can turn the key false and take the form away, so the refusal is kept here, which
+ * stays mounted, and its problem is shown where the form was.
  */
-function ReviewedJustifications({ reports }: { reports: readonly ScanReportMode[] }) {
+function JustificationReview({ report }: { report: ScanReportMode }) {
   const { submissionId, classification, reviewed } = useReviewSession();
-  const reviewForm = (report: ScanReportMode) =>
-    report.allowed.reviewJustification ? (
+  const refusal = useRefusal(reviewed);
+  if (report.allowed.reviewJustification) {
+    return (
       <ReviewForm
         idPrefix={`review-${report.reportType}`}
         subject={`the not-applicable justification of ${reportTitle(report.reportType)}`}
         classification={classification}
         send={(input) => reviewScanReport(submissionId, report.reportType, report.justificationVersion, input)}
         onReviewed={reviewed}
+        refusal={refusal}
       />
-    ) : null;
-  return <NotApplicableSection id="review-not-applicable" reports={reports} controls={reviewForm} />;
+    );
+  }
+  return refusal.problem ? <ErrorPanel problem={refusal.problem} /> : null;
+}
+
+/**
+ * The Scan Reports marked not applicable: each justification, clearly marked, with its review and its
+ * {@link JustificationReview}.
+ */
+function ReviewedJustifications({ reports }: { reports: readonly ScanReportMode[] }) {
+  return (
+    <NotApplicableSection
+      id="review-not-applicable"
+      reports={reports}
+      controls={(report) => <JustificationReview report={report} />}
+    />
+  );
 }
 
 type FindingsView = "all" | "changed";
