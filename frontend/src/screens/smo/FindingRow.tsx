@@ -9,6 +9,7 @@ import {
 import { ApiError, type Problem } from "../../api/problem.ts";
 import { fetchReportFileContent, type ReportFile } from "../../api/reportFiles.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
 import {
   inputFor,
   proposalDetail,
@@ -97,21 +98,21 @@ function ProposalForm({
 function LastReportedIn({
   submissionId,
   file,
-  onProblem,
+  refusal,
 }: {
   submissionId: string;
   file: ReplacedFile;
-  onProblem: (problem: Problem | undefined) => void;
+  refusal: Refusal;
 }) {
   if (!file.allowed.download) {
     return <p className="muted">Last reported in {file.name}, which can no longer be downloaded</p>;
   }
   async function save() {
-    onProblem(undefined);
+    refusal.setProblem(undefined);
     try {
       saveFile(await fetchReportFileContent(submissionId, file));
     } catch (failure) {
-      onProblem(failure instanceof ApiError ? failure.problem : UNREACHABLE);
+      refusal.refuse(failure);
     }
   }
 
@@ -129,9 +130,19 @@ function LastReportedIn({
  * The status proposed so far, its review, whether it was Bulk-set or made by a rescan, and what was proposed; or that there
  * is none yet.
  */
-function StatusCell({ submissionId, finding }: { submissionId: string; finding: Finding }) {
+function StatusCell({
+  submissionId,
+  finding,
+  onRefused,
+}: {
+  submissionId: string;
+  finding: Finding;
+  onRefused: () => void;
+}) {
   const proposal = finding.currentProposal;
-  const [problem, setProblem] = useState<Problem | undefined>(undefined);
+  // A refused download reads the list again, which can turn `allowed.download` false and take the button away, so its
+  // problem is kept here, which stays mounted (ticket 75).
+  const refusal = useRefusal(onRefused);
   if (!proposal) {
     return (
       <td>
@@ -147,9 +158,9 @@ function StatusCell({ submissionId, finding }: { submissionId: string; finding: 
       <ProposedAsMark proposal={proposal} />
       <p className="muted finding-detail">{proposalDetail(proposal)}</p>
       {proposal.replacedFile ? (
-        <LastReportedIn submissionId={submissionId} file={proposal.replacedFile} onProblem={setProblem} />
+        <LastReportedIn submissionId={submissionId} file={proposal.replacedFile} refusal={refusal} />
       ) : null}
-      {problem ? <ErrorPanel problem={problem} /> : null}
+      {refusal.problem ? <ErrorPanel problem={refusal.problem} /> : null}
     </td>
   );
 }
@@ -279,7 +290,7 @@ export function FindingRow({
           {finding.occurrenceCount}
           <span className="visually-hidden"> places</span>
         </td>
-        <StatusCell submissionId={submissionId} finding={finding} />
+        <StatusCell submissionId={submissionId} finding={finding} onRefused={onProposed} />
         <td>
           <Editable>
             <label htmlFor={selectId} className="visually-hidden">

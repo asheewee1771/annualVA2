@@ -1,6 +1,5 @@
 import { useCallback, useState, type FormEvent } from "react";
 import { dayLabel } from "../../api/cycles.ts";
-import { ApiError, type Problem } from "../../api/problem.ts";
 import {
   confirmReportFileMetadata,
   fetchReportFileMetadata,
@@ -10,9 +9,8 @@ import {
 } from "../../api/reportFiles.ts";
 import { ClassifiedField } from "../../components/ClassifiedField.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import type { Refusal } from "../../hooks/useRefusal.ts";
 import { useResource } from "../../hooks/useResource.ts";
-
-const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
 
 /** What the file itself says, in words: a Burp Suite export's only date is when it was exported. */
 function FromTheFile({ metadata }: { metadata: ReportFileMetadata }) {
@@ -52,24 +50,29 @@ function Confirmed({ metadata }: { metadata: ReportFileMetadata }) {
   );
 }
 
-/** The two inputs, pre-filled with what was confirmed, else with what the file says. */
+/**
+ * The two inputs, pre-filled with what was confirmed, else with what the file says. A refusal is held by the file's
+ * section, which stays mounted when the files read again turn `allowed.confirm` false, and shown there.
+ */
 function ConfirmForm({
   submissionId,
   file,
   metadata,
   classification,
+  refusal,
   onSaved,
 }: {
   submissionId: string;
   file: ReportFile;
   metadata: ReportFileMetadata;
   classification: string;
+  refusal: Refusal;
   onSaved: () => void;
 }) {
   const [scanDate, setScanDate] = useState(metadata.confirmedScanDate ?? metadata.scanDay ?? "");
   const [target, setTarget] = useState(metadata.confirmedTarget ?? metadata.target ?? "");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | undefined>(undefined);
+  const { problem, setProblem, refuse } = refusal;
   const dateId = `scan-date-${file.id}`;
   const targetId = `scan-target-${file.id}`;
 
@@ -81,7 +84,7 @@ function ConfirmForm({
       await confirmReportFileMetadata(submissionId, file.id, { scanDate, target });
       onSaved();
     } catch (failure) {
-      setProblem(failure instanceof ApiError ? failure.problem : UNREACHABLE);
+      refuse(failure);
     } finally {
       setBusy(false);
     }
@@ -114,7 +117,6 @@ function ConfirmForm({
           onChange={(event) => setTarget(event.target.value)}
         />
       </ClassifiedField>
-      {problem ? <ErrorPanel problem={problem} /> : null}
       <p>
         <button type="submit" className="button button--secondary" disabled={busy}>
           {busy ? "Saving…" : "Confirm"}
@@ -131,17 +133,20 @@ function ConfirmForm({
  * exported, which is said, and its scan date must be given. A scan date or target that differs from the file's is marked,
  * never refused. The form is offered only when the server's `allowed.confirm` is true (ADR 0062): otherwise, once the
  * VA Submission is submitted, what the file says and what was confirmed are shown.
- * The server judges the dates; everything shown is text.
+ * The server judges the dates; everything shown is text. A refused confirmation is handed to `refusal`, kept and shown by
+ * the caller (the section of its Scan Report).
  */
 export function ScanDateForm({
   submissionId,
   file,
   classification,
+  refusal,
   onConfirmed,
 }: {
   submissionId: string;
   file: ReportFile;
   classification: string;
+  refusal: Refusal;
   onConfirmed: () => void;
 }) {
   const load = useCallback(() => fetchReportFileMetadata(submissionId, file.id), [submissionId, file.id]);
@@ -162,6 +167,7 @@ export function ScanDateForm({
               file={file}
               metadata={data}
               classification={classification}
+              refusal={refusal}
               onSaved={() => {
                 metadata.reload();
                 onConfirmed();

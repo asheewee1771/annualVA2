@@ -18,13 +18,33 @@ The fix is one small, shared way for a screen to hold a refusal and catch up, us
 **Status:** ready-for-agent
 **Effort (orchestrator estimate):** not estimated; small to medium. Front end only, unless the check below finds a control whose refusal answer is not a problem with a status.
 
-- [ ] Each of the controls named above (justification review, VA happened, Confirm scan date, Download of a replaced file) keeps the server's problem on screen after a refusal even when its key turns false, shown where the control was, and a 409 makes the screen read its data again so the keys are current.
-- [ ] A 400 (a wrong field) behaves as before: the control stays, the problem is linked to its field.
-- [ ] No business rule is worked out in the browser: the screen still offers a control only from `allowed`, and the new code reads only the problem's status, as the screens already do.
-- [ ] No new read at each poll; the reads that do happen after a refusal are the ones the screen already makes. If a control's refusal is not an `ApiError` with a status, say so in the comments and keep the problem as before.
-- [ ] `cd frontend && npm run check` passes. Tests stay on Seam 1 (no React tests); if a back-end answer must change to make a refusal carry a status, add a Seam 1 test for it and run the back-end gate too.
+- [x] Each of the controls named above (justification review, VA happened, Confirm scan date, Download of a replaced file) keeps the server's problem on screen after a refusal even when its key turns false, shown where the control was, and a 409 makes the screen read its data again so the keys are current.
+- [x] A 400 (a wrong field) behaves as before: the control stays, the problem is linked to its field.
+- [x] No business rule is worked out in the browser: the screen still offers a control only from `allowed`, and the new code reads only the problem's status, as the screens already do.
+- [x] No new read at each poll; the reads that do happen after a refusal are the ones the screen already makes. If a control's refusal is not an `ApiError` with a status, say so in the comments and keep the problem as before.
+- [x] `cd frontend && npm run check` passes. Tests stay on Seam 1 (no React tests); if a back-end answer must change to make a refusal carry a status, add a Seam 1 test for it and run the back-end gate too.
 - [ ] A walk in the browser (`/browser-test` or by hand, on a `dev-local` setup) of at least two of the cases: a Cyber Manager's review screen left open while the VA Submission is returned, then Confirm clicked; an SMO's prepare screen left open while the VA Submission is submitted in another tab, then Confirm clicked. Record what was seen under Verification.
 
 ## Comments
 
 **2026-12-14, raised by the agent at the user's request:** the user asked for this write-up after tickets 70 to 74 were merged. Not yet approved for scope. Sources: ticket 70's react check (Confirm and Download), ticket 72's reviewer (`ReviewForm`), ticket 73's reviewer (`VaHappenedForm`), and the IM8 manual-review items of tickets 70 and 71 (a stale-screen walk in the SIT).
+
+**2026-12-14, implementer: which problem each control had** (read from the code and the order of calls, before changing anything).
+
+| Control | Problem 1 (key flips, control unmounts, problem lost) | Problem 2 (no re-read after a refusal) |
+|---|---|---|
+| Justification review (`ReviewForm`, mounted by `ReviewScreen`) | yes: the problem is in `ReviewForm` state; a 409 calls `onReviewed`, the key goes false, the form unmounts | no: it already re-reads on a 409 |
+| VA happened (`VaHappenedForm`) | yes: problem in the form's state, `onRecorded()` on a 409, the panel drops the form when `allowed.recordVa` turns false | no: it already re-reads on a 409 |
+| Confirm scan date and target (`ConfirmForm`) | latent, becomes real once it re-reads | yes: it called `onSaved` only on success, and `onSaved`/`onConfirmed` only re-reads the readiness, never the files whose `allowed.confirm` it is, so a refusal (always 409 on the server: `invalid-transition`, `file-superseded`) left the key true. The file can also leave the list (a rescan) and take `ScanDateForm` with it, so the problem is held a level up, in `FileSection` |
+| Download of a replaced file (`LastReportedIn`) | no: the problem is in `StatusCell`, which stays mounted | yes: the parent set the problem and never re-read. The server refuses a download with 410 (`disposed`) or 404 (not accepted, or the file gone), not 409 |
+
+Every refusal is an `ApiError` with a status (the back end already answers `RejectedRequestException`/`ResourceNotFoundException` with one), so no back-end change and no Seam 1 test was needed.
+
+**Shared way:** `hooks/useRefusal.ts`. `useRefusal(reread)` returns `{ problem, setProblem, refuse }`; the component that stays mounted holds it, shows the problem where the control was, and passes the object to the control as `refusal`. `refuse(failure)` stores the problem and calls `reread` once when the status says the state moved. It never reads at any other time. Used by `JustificationReview` (new, in `ReviewScreen.tsx`), `ConditionalExemptionPanel` (with the notices split out into `ExemptionNotice`), `FileSection` in `ScanReportCard.tsx` (its existing problem, now shared with Confirm) and `StatusCell` in `FindingRow.tsx`. `ReviewForm` holds its own refusal (a wrapper over `HeldReviewForm`, which takes the caller's), so the batch and Finding review forms (not named by this ticket) behave as before except that they now also re-read on a 404 or 410 as well as a 409 (the shared `stateMoved` rule; harmless, one extra read after a refusal). A refused Confirm is kept per file (`useKeyedRefusal`): its problem marks only that file's inputs and is shown under the files with the file's name.
+
+**Decision for a human:** the ticket says a 409 re-reads. Download is refused with 410 and 404, never 409, so the rule is "409, 410 or 404" (`stateMoved` in `useRefusal.ts`, status only). A 400 and anything else (403, 5xx, unreachable) keeps the control and does not re-read. Narrow it to 409 only if you prefer; then the Download of a replaced file would still be offered after a refusal.
+
+**Not done:** the Confirm refusal re-reads the files and Scan Report modes (the section's `onChanged`), not the VA Submission itself, so the read-only notice at the top of a stale prepare screen still waits for its own next read; the Confirm control and every other file key are current. `ConditionalExemptionNotice` still drops the whole panel (and the problem) if the VA Submission moves to Exemption Requested; not in the ticket.
+
+
+**Browser walk not done (box left unticked):** it needs the whole `dev-local` stack started from this worktree (Spring Boot on the fixed port 8443 and the one PostgreSQL the main checkout also uses), a seeded VA Cycle, Register upload and a VA Submission taken to In Review across two personas with step-up, which was not attempted inside this implementer run. `npm run check` is green; the walk of two cases is still to do.
