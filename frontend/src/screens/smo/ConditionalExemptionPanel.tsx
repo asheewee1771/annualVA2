@@ -141,10 +141,7 @@ export function ConditionalExemptionPanel({
   }
   return (
     <div className="notice" role="status">
-      <p>
-        Conditional: the scheduled VA cannot be recorded here now. It had to be recorded by{" "}
-        {dayLabel(exemption.lapsesOn)}, or the Exemption lapses.
-      </p>
+      <p>Conditional: the scheduled VA cannot be recorded here now.</p>
     </div>
   );
 }
