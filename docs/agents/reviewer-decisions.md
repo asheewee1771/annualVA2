@@ -648,3 +648,11 @@ Decided by the user on 2026-10-26 (all recommendations accepted) after the two-a
 - **Finding:** with the browser's `isConfirmable` gone, the section listed every parsed report file and showed the form only where `allowed.confirm` is true. A file a rescan has replaced was therefore newly listed read-only, read "Not confirmed yet." though it never can be confirmed, and cost one more audited metadata read per load. The ticket moves rules and did not ask for a change in what is listed.
 - **Chosen action:** keep the old list. The user answered "Keep the old list" to "Which list should the section show?". The section leaves out a file a rescan has replaced, by a display filter on `supersededBy`; the form still comes from `allowed.confirm`. Decided by the user 2026-11-30.
 - **When to reuse:** a ticket that moves a rule from the browser to the server's `allowed`: what a screen lists stays as it was (a display filter on a state field is allowed, ADR 0062 item 8), and only the offer of the control moves to the key. A change in what is listed, or one that adds audited reads, needs its own decision.
+
+## Tickets 75 and 76: a 403 counts as "the state moved" in the shared refusal rule
+
+- **Area:** `frontend/src/hooks/useRefusal.ts` (`stateMoved`), every control offered from an `allowed` key (ADR 0062)
+- **Finding:** the rule re-read the screen after a 409, 410 or 404 only. ADR 0062 makes a refused role, ownership or segregation-of-duties check a 403, which `allowed` stands for, so a 403 on such a control means the key was stale; left out, the control stayed offered and gave the same problem on every retry until a reload. The alternatives were keeping 409/410/404, or also re-reading after a 5xx or an unreachable server on Delete controls.
+- **Chosen action:** add 403, status only. The user answered "Yes, add 403". A 400 still keeps the control and does not re-read. Decided by the user 2026-12-14.
+- **When to reuse:** any new control that reports a refusal through `useRefusal`: a 403 re-reads once like a 409; do not reopen it. A re-read after a 5xx or an unreachable server was not decided.
+
