@@ -84,3 +84,18 @@ Left, with reasons:
 
 **2026-12-14, refinement by the user (the /code-reviewer's code-review Medium): a 403 of type `csrf-rejected` or `step-up-required` does not count as state moved.** The client already refreshes the CSRF token or sends the person to a fresh sign-in for those, so a re-read would only add an audited read. `stateMoved` reads the status and the problem's `type`, never its text. Every other 403 re-reads once.
 
+
+**2026-12-14, implementer, correction pass 2 (`/code-reviewer` round 2).**
+
+Fixed:
+- **H1, Upload of a report file.** The actions on the files are now held by `ScanReportCard`, beside the mode and manual refusals, one problem per kind (`files-<kind>`); `FileSection` shows it where the control was, and the card shows it under the sections when the section is gone (no files and the Scan Report takes none). A refused Confirm is still held per file with the file's name and shown under that kind's scan dates, and still reads the files and the VA Submission only. `ScanReportCard.tsx` went from 684 to 663 lines (`ScanDates` moved to its own file, `EvidenceNote` and `UploadSlot` extracted, `showEarly` replaced by `Refusal.show`).
+- **M (code-review), `clear`.** `Refusal.clear()` now forgets the problem only if it is that control's own, so changing a select on another row, choosing a file, or a download click no longer wipes another record's held problem. A retry of the same control still clears it.
+- **M (react), `FinishReview`.** The move's problem is shown beside the readiness error or the loading line, so a failed readiness re-read cannot replace it.
+- **M (thermo-nuclear), `shownFor`.** Replaced by `RefusalSlots` / `useRefusalShown`: each control that shows its own problem reports itself (only while it would render one: the Propose form while open, the download problem only with a proposal, the rework status fields only while open with a status chosen), and `RefusalNotice` shows whatever no control reports. The key lists and their mirrored render conditions are gone, and this also closes the two Lows about a propose or download problem being hidden with no control to show it.
+- **L (thermo-nuclear L1, code-review Low 3):** `forKey(key, label, own)` takes the record's own re-read, so `FileSection` no longer chooses the read from "a key means Confirm". **Low (react L4):** the hook's comment warns that `forKey` and its Refusals are new each render.
+
+Left, with reasons:
+- Making the hook return only `{ held, forKey }` with a required key (thermo L1): the key-less result is what six callers use for an action with no record; changing them all is more than this pass, and the card-level notice already filters by key prefix.
+- Second `UNREACHABLE` in `SelectAllMatching` (thermo L2): not a refused action, out of scope; one export from `api/problem.ts` is a separate tidy.
+- A lead line for `FinishProblem` and `ConditionalExemptionNotice` when the panel is gone (react L2): the server's title names the action; to look at in the browser walk, which is still not done.
+- Comment lines over 120 columns: Prettier does not wrap comments.
