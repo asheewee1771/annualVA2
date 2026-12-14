@@ -5,11 +5,12 @@ const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not
 
 /**
  * Whether a refusal says the state the screen was built from has moved on (ADR 0062): a 409 (the state changed), a 410
- * (the content was disposed of) or a 404 (the record is gone). Only the status is read, never the problem's text. A 400
- * (a wrong field) or a 403 is about the request, so the screen is not read again for it.
+ * (the content was disposed of), a 404 (the record is gone) or a 403 (a role, ownership or segregation-of-duties check
+ * the view's `allowed` key stands for, so the key was stale). Only the status is read, never the problem's text. A 400
+ * (a wrong field) is about the request, so the screen is not read again for it.
  */
 function stateMoved(problem: Problem): boolean {
-  return problem.status === 409 || problem.status === 410 || problem.status === 404;
+  return problem.status === 409 || problem.status === 410 || problem.status === 404 || problem.status === 403;
 }
 
 /** What a control is given to report a refused action: the problem to show, and the two ways to change it. */
