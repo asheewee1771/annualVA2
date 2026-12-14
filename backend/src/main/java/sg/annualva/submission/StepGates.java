@@ -1,11 +1,16 @@
 package sg.annualva.submission;
 
 import java.time.Clock;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import sg.annualva.access.AccessGuard;
@@ -112,6 +117,55 @@ class StepGates {
             "This VA Submission can be endorsed or returned by a VA POC only while it is Awaiting Endorsement.");
 
     /**
+     * Starting: the SMO/Tech Lead, a System with no VA Submission or a Not Started one (one a rejected Exemption request
+     * left). The command's refusal for any other state is this gate's, and the inbox's {@code start} key reads it
+     * ({@link #inboxAllowed}); the command's insert and its take of a Not Started row settle a race.
+     */
+    static final Gate STARTING = new Gate(SubmissionStep.SUBMIT, Set.of(SubmissionState.NOT_STARTED),
+            "already-started", "This System already has a VA Submission in this VA Cycle.");
+
+    /** Requesting an Exemption: the SMO/Tech Lead, from any state before Endorsed in which nothing is pending. */
+    static final Gate REQUESTING = new Gate(SubmissionStep.SUBMIT,
+            Set.of(SubmissionState.NOT_STARTED, SubmissionState.DRAFT, SubmissionState.IN_REVIEW,
+                    SubmissionState.RETURNED_FOR_REWORK, SubmissionState.AWAITING_ENDORSEMENT),
+            "state-not-exemptible",
+            "An Exemption can be requested only before the VA Submission is endorsed, and not while one is pending.");
+
+    /**
+     * Recording that a conditional Exemption's scheduled VA happened: the SMO/Tech Lead, while it is Exempted. Allowed
+     * after the VA Cycle has closed (spec: a Q4 conditional Exemption resolves after the close; ADR 0044 item 6).
+     */
+    static final Gate RECORDING = Gate.afterClose(SubmissionStep.SUBMIT, Set.of(SubmissionState.EXEMPTED),
+            "state-not-exempted", "The VA can be recorded only while the VA Submission is Exempted on a conditional "
+            + "Exemption.");
+
+    private static final Refused NOT_CONDITIONAL =
+            new Refused("not-conditional", "This Exemption is not conditional: there is no VA to record.");
+
+    static final Refused ALREADY_RECORDED =
+            new Refused("already-recorded", "This Exemption's VA has been recorded already.");
+
+    private static final Refused EXEMPTION_LAPSED = new Refused("exemption-lapsed",
+            "This conditional Exemption lapsed: its VA was not recorded by its lapse date.");
+
+    /**
+     * Why a conditional Exemption's VA cannot be recorded, beyond its VA Submission's gate ({@link #RECORDING}): it is not
+     * conditional (no lapse date), its VA is recorded already, or its lapse date has passed on {@code today}, the
+     * Exemption lapsed whether the lapse job has run or not. The one rule {@link Exemptions#recordVa} refuses by and the
+     * conditional Exemption's {@code recordVa} key reads (ADR 0062 item 2); empty when nothing stands in the way.
+     */
+    static Optional<Refused> recordingRefusal(ExemptionStore.Row exemption, LocalDate today) {
+        LocalDate lapsesOn = exemption.lapsesOn();
+        if (lapsesOn == null) {
+            return Optional.of(NOT_CONDITIONAL);
+        }
+        if (exemption.vaRecordedAt() != null) {
+            return Optional.of(ALREADY_RECORDED);
+        }
+        return today.isAfter(lapsesOn) ? Optional.of(EXEMPTION_LAPSED) : Optional.empty();
+    }
+
+    /**
      * A VA Submission that passed a {@link Gate}: its row held as {@code hold} says until the caller's transaction ends,
      * and the caller recorded at the gate's step. Only {@link #atStep} makes one, and only one held exclusively is moved.
      *
@@ -182,6 +236,44 @@ class StepGates {
     Submissions.Allowed allowed(SubmissionStore.Row row) {
         return new Submissions.Allowed(mayEdit(row.systemId(), row.state()), mayPass(SUBMITTING, row),
                 mayPass(REVIEWING, row), mayPass(ENDORSING, row));
+    }
+
+    /**
+     * Whether the caller may record that this conditional Exemption's VA happened (the {@code recordVa} key): its VA
+     * Submission passes the {@link #RECORDING} gate ({@link #mayPass}) and {@link #recordingRefusal} refuses nothing on
+     * today's business date, read from the clock.
+     */
+    boolean mayRecordVa(SubmissionStore.Row submission, ExemptionStore.Row exemption) {
+        return mayPass(RECORDING, submission) && recordingRefusal(exemption, calendar.today()).isEmpty();
+    }
+
+    /**
+     * The SMO inbox's Allowed Actions for these Systems in one Cycle, from their VA Submissions there (a System with none
+     * is Not Started): {@code start} by {@link #STARTING}'s state and {@code requestExemption} by {@link #REQUESTING}'s,
+     * each with the open Cycle and segregation of duties at the submitting step, which {@link Submissions#start} and
+     * {@link Exemptions#request} refuse by ({@link #atStep} for the request; the start records the caller through
+     * {@link #stepped}). Ownership is the caller's SMO/Tech Lead scope. Segregation of duties is asked once for all the
+     * Systems ({@link SegregationOfDuties#conflictedSystems}).
+     */
+    Map<UUID, Submissions.InboxAllowed> inboxAllowed(Collection<UUID> systemIds, int cycleYear,
+            Map<UUID, SubmissionStore.Row> submissions) {
+        var mine = guard.scope(Need.SUBMIT);
+        List<UUID> owned = systemIds.stream().filter(mine::contains).toList();
+        Map<UUID, @Nullable UUID> submissionBySystem = new HashMap<>();
+        owned.forEach(id -> submissionBySystem.put(id,
+                submissions.containsKey(id) ? submissions.get(id).id() : null));
+        Set<UUID> conflicted = sod.conflictedSystems(submissionBySystem, SubmissionStep.SUBMIT);
+        boolean cycleClosed = cycleClosed(cycleYear);
+        Map<UUID, Submissions.InboxAllowed> answers = new HashMap<>();
+        for (UUID id : systemIds) {
+            SubmissionState state = submissions.containsKey(id) ? submissions.get(id).state()
+                    : SubmissionState.NOT_STARTED;
+            boolean mayAct = owned.contains(id) && !conflicted.contains(id);
+            answers.put(id, new Submissions.InboxAllowed(
+                    mayAct && STARTING.refusal(state, () -> cycleClosed).isEmpty(),
+                    mayAct && REQUESTING.refusal(state, () -> cycleClosed).isEmpty()));
+        }
+        return answers;
     }
 
     /**

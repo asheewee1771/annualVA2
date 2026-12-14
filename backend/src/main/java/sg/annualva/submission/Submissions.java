@@ -113,11 +113,34 @@ public class Submissions {
      * @param lapsesOn the last day its VA may be recorded by
      * @param vaHappenedOn the day the SMO/Tech Lead recorded it happened; null until then
      * @param conditional neither confirmed nor lapsed yet
+     * @param allowed what the caller may do to it now (ADR 0062)
      */
     public record ConditionalExemption(
             UUID id, LocalDate vaDate, LocalDate lapsesOn, @Nullable LocalDate vaHappenedOn,
             @Nullable Instant vaRecordedAt, @Nullable Instant confirmedAt, @Nullable Instant lapsedAt,
-            boolean conditional) {}
+            boolean conditional, ExemptionAllowed allowed) {}
+
+    /**
+     * A conditional Exemption's Allowed Actions for the caller (ADR 0062 item 6).
+     *
+     * @param recordVa recording that its scheduled VA happened ({@link Exemptions#recordVa}): the System's SMO/Tech Lead,
+     *     its VA Submission Exempted, no segregation-of-duties conflict, the Exemption conditional with nothing recorded
+     *     and its lapse date not passed today, so false from the day after {@code lapsesOn}, before the lapse job runs
+     *     ({@link StepGates#mayRecordVa})
+     */
+    public record ExemptionAllowed(boolean recordVa) {}
+
+    /**
+     * An SMO inbox item's Allowed Actions for the caller (ADR 0062 item 6), by the rules the commands refuse by
+     * ({@link StepGates#inboxAllowed}).
+     *
+     * @param start {@link #start}: a System with no VA Submission, or a Not Started one, in the open VA Cycle, and no
+     *     segregation-of-duties conflict
+     * @param requestExemption {@link Exemptions#request}: a state before Endorsed with nothing pending, in the open VA
+     *     Cycle, and no segregation-of-duties conflict; not that no file is still being checked, which the request itself
+     *     refuses as {@code files-scanning} (about the form's content)
+     */
+    public record InboxAllowed(boolean start, boolean requestExemption) {}
 
     /**
      * A VA Submission someone may see, for a read of what hangs off it (its files, Findings and Scan Reports). It grants
@@ -325,8 +348,8 @@ public class Submissions {
         Optional<UUID> created = inserted(systemId, quarter, SubmissionState.DRAFT, now);
         UUID id = created
                 .or(() -> store.takeNotStarted(systemId, quarter.cycle(), now, calendar.dateOf(now), user.id()))
-                .orElseThrow(() -> gates.refusedWith(refused, "already-started",
-                        "This System already has a VA Submission in this VA Cycle."));
+                .orElseThrow(() -> gates.refusedWith(refused, StepGates.STARTING.refusedReason(),
+                        StepGates.STARTING.refusedSentence()));
         gates.stepped(SubmissionStep.SUBMIT, systemId, id, created.isPresent() ? refused : refused.onSubmission(id),
                 () -> { });
         audit.record(actor.attribute(AuditEvent.of(AuditAction.SUBMISSION_STARTED, AuditOutcome.SUCCESS))
@@ -785,12 +808,26 @@ public class Submissions {
         return new Submission(row.id(), row.systemId(), row.cycleYear(), row.quarter(), row.state(), row.overdue(),
                 row.endorsedLate(), row.submitDue(), row.reviewDue(), row.endorseDue(), row.startedAt(),
                 row.submittedAt(), row.overdueSince(), store.latestDeclaration(id).orElse(null), store.participation(id),
-                exemptions.latestConditional(id).map(Submissions::conditionalExemption).orElse(null), gates.allowed(row));
+                exemptions.latestConditional(id).map(exemption -> conditionalExemption(row, exemption)).orElse(null),
+                gates.allowed(row));
     }
 
-    private static ConditionalExemption conditionalExemption(ExemptionStore.Row row) {
+    private ConditionalExemption conditionalExemption(SubmissionStore.Row submission, ExemptionStore.Row row) {
         return new ConditionalExemption(row.id(), row.vaDate(), Objects.requireNonNull(row.lapsesOn()),
-                row.vaHappenedOn(), row.vaRecordedAt(), row.confirmedAt(), row.lapsedAt(), row.conditional());
+                row.vaHappenedOn(), row.vaRecordedAt(), row.confirmedAt(), row.lapsedAt(), row.conditional(),
+                new ExemptionAllowed(gates.mayRecordVa(submission, row)));
+    }
+
+    /**
+     * The SMO inbox's Allowed Actions for these Systems in one Cycle, for the Systems the caller submits for: by the rules
+     * {@link #start} and {@link Exemptions#request} refuse by ({@link StepGates#inboxAllowed}). The inbox is the only
+     * caller; a System the caller does not submit for is answered false.
+     */
+    @Transactional(readOnly = true)
+    public Map<UUID, InboxAllowed> inboxAllowed(Collection<UUID> systemIds, int cycleYear) {
+        Map<UUID, SubmissionStore.Row> rows = new HashMap<>();
+        store.inCycle(systemIds, cycleYear).forEach(row -> rows.put(row.systemId(), row));
+        return gates.inboxAllowed(systemIds, cycleYear, rows);
     }
 
     /**
