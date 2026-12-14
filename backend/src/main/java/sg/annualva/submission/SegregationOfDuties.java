@@ -1,6 +1,7 @@
 package sg.annualva.submission;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -57,9 +58,7 @@ class SegregationOfDuties {
      *     about the System (and the VA Submission when there is one)
      */
     void require(SubmissionStep step, UUID systemId, @Nullable UUID submissionId, AuditEvent refusedAs) {
-        Map<UUID, @Nullable UUID> one = new HashMap<>();
-        one.put(systemId, submissionId);
-        if (!conflictedSystems(one, step).isEmpty()) {
+        if (!conflictedSystems(Collections.singletonMap(systemId, submissionId), step).isEmpty()) {
             audit.recordIndependently(refusedAs.with(DetailKey.REASON, "sod-conflict"));
             throw new RejectedRequestException(HttpStatus.FORBIDDEN, "sod-conflict",
                     "Segregation of duties: you acted at, or are assigned to, another step of this VA Submission, so "

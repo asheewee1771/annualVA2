@@ -258,17 +258,20 @@ class StepGates {
     Map<UUID, Submissions.InboxAllowed> inboxAllowed(Collection<UUID> systemIds, int cycleYear,
             Map<UUID, SubmissionStore.Row> submissions) {
         var mine = guard.scope(Need.SUBMIT);
-        List<UUID> owned = systemIds.stream().filter(mine::contains).toList();
         Map<UUID, @Nullable UUID> submissionBySystem = new HashMap<>();
-        owned.forEach(id -> submissionBySystem.put(id,
-                submissions.containsKey(id) ? submissions.get(id).id() : null));
+        for (UUID id : systemIds) {
+            if (mine.contains(id)) {
+                SubmissionStore.Row row = submissions.get(id);
+                submissionBySystem.put(id, row == null ? null : row.id());
+            }
+        }
         Set<UUID> conflicted = sod.conflictedSystems(submissionBySystem, SubmissionStep.SUBMIT);
         boolean cycleClosed = cycleClosed(cycleYear);
         Map<UUID, Submissions.InboxAllowed> answers = new HashMap<>();
         for (UUID id : systemIds) {
-            SubmissionState state = submissions.containsKey(id) ? submissions.get(id).state()
-                    : SubmissionState.NOT_STARTED;
-            boolean mayAct = owned.contains(id) && !conflicted.contains(id);
+            SubmissionStore.Row row = submissions.get(id);
+            SubmissionState state = row == null ? SubmissionState.NOT_STARTED : row.state();
+            boolean mayAct = submissionBySystem.containsKey(id) && !conflicted.contains(id);
             answers.put(id, new Submissions.InboxAllowed(
                     mayAct && STARTING.refusal(state, () -> cycleClosed).isEmpty(),
                     mayAct && REQUESTING.refusal(state, () -> cycleClosed).isEmpty()));

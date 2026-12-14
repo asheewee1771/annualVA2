@@ -822,6 +822,11 @@ public class Submissions {
      * The SMO inbox's Allowed Actions for these Systems in one Cycle, for the Systems the caller submits for: by the rules
      * {@link #start} and {@link Exemptions#request} refuse by ({@link StepGates#inboxAllowed}). The inbox is the only
      * caller; a System the caller does not submit for is answered false.
+     *
+     * <p>The key relies on its caller's set: the inbox lists the active Systems of the Cycle with a Quarter the app runs
+     * (the reader {@link #placed} reaches through {@code RegisterSystems.quarterIn} too), so {@code placed}'s refusals
+     * ({@code not-in-cycle}, {@code quarter-handled-outside-app}, a retired System) have no item to carry a key. Pass no
+     * other Systems.
      */
     @Transactional(readOnly = true)
     public Map<UUID, InboxAllowed> inboxAllowed(Collection<UUID> systemIds, int cycleYear) {
