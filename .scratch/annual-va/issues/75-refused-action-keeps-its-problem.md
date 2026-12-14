@@ -25,6 +25,20 @@ The fix is one small, shared way for a screen to hold a refusal and catch up, us
 - [x] `cd frontend && npm run check` passes. Tests stay on Seam 1 (no React tests); if a back-end answer must change to make a refusal carry a status, add a Seam 1 test for it and run the back-end gate too.
 - [ ] A walk in the browser (`/browser-test` or by hand, on a `dev-local` setup) of at least two of the cases: a Cyber Manager's review screen left open while the VA Submission is returned, then Confirm clicked; an SMO's prepare screen left open while the VA Submission is submitted in another tab, then Confirm clicked. Record what was seen under Verification.
 
+### Verification (2026-12-14), merged but not closed: box 6 is open
+
+**What was built.** A refused action keeps its problem on screen even when its `allowed` key turns false, and a refusal whose status says the state moved makes the screen read again (`hooks/useRefusal.ts`: `useRefusal`, `useKeyedRefusal`; rule `stateMoved` = 409, 410 or 404, status only). Applied to the Cyber Manager's justification review (`JustificationReview`, `HeldReviewForm`), the VA happened form (`ConditionalExemptionPanel`, notices split out into `ExemptionNotice`), Confirm scan date and target (held per file in `FileSection`), and Download of a replaced file (`StatusCell`). Which of the two problems each control had is in the comment below. Commits `3707a11` and `396076c`; merged by `14c8af0`. Front end only: the back end is unchanged, so no Seam 1 test.
+
+**How it was verified.** `cd frontend && npm run check` passes on the final tree (Prettier, `tsc -b`, `vite build`, no raw HTML, dependency-cruiser, fallow). The back-end gate was not rerun (no back-end change; the last green run is ticket 74's: 1,493 tests, 0 failures, coverage met). Reviewer: Must-fix 0, no human decision. `/code-reviewer`: PASS (`artifacts/code-reviewer/75-refused-action-keeps-its-problem-compliance.html`), no Critical or High. The reviewer's small bug (a refused Confirm marked every file's inputs invalid) and two tidy-ups were fixed in `396076c` before the gate; the checks saw the final tree. Semgrep: 0 findings.
+
+**Not covered.**
+- **Box 6, the browser walk, is not done.** Nothing in this ticket was checked in a browser. It needs the whole `dev-local` stack (Spring Boot on 8443 and the shared PostgreSQL), a seeded VA Cycle and a VA Submission taken to In Review across two personas with step-up.
+- **Medium (code-review, react):** the same defect family remains in controls the ticket did not name: Finding review and batch review, `ProposalForm` and `DeleteFinding` in `FindingRow.tsx` still keep their own problem and lose it on a re-read. A follow-up ticket is recommended.
+- **Mediums (thermo-nuclear):** one idea is split four ways (`useRefusal`, `Refusal`, `useKeyedRefusal`, `HeldReviewForm`), `useKeyedRefusal.forKey` builds a new object each render and its key and problem can drift, and `FileSection` holds two refusal mechanisms in a 684-line file.
+- **Open edges the implementer recorded:** a refused Confirm re-reads the files and modes but not the VA Submission, so the read-only notice on a stale prepare screen waits for its next read; `ConditionalExemptionNotice` still drops the whole VA happened panel and its problem if the VA Submission moves to Exemption Requested.
+- **IM8 items for a person:** that the back end never puts report content in a Problem title or detail for 400, 404, 409 or 410 (the screen now keeps and shows them); that one re-read per refusal is acceptable where every read is an audit entry; that a 404 or 410 re-read reveals nothing more than the 404 already does.
+- Semgrep also lists two High results in `e2e/scripts/` (not touched here, not counted).
+
 ## Comments
 
 **2026-12-14, raised by the agent at the user's request:** the user asked for this write-up after tickets 70 to 74 were merged. Not yet approved for scope. Sources: ticket 70's react check (Confirm and Download), ticket 72's reviewer (`ReviewForm`), ticket 73's reviewer (`VaHappenedForm`), and the IM8 manual-review items of tickets 70 and 71 (a stale-screen walk in the SIT).
