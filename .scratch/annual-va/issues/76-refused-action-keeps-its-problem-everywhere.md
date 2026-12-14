@@ -62,3 +62,22 @@ Every refusal is an `ApiError` with a status (a failure that is not one reads as
 **Not done (box 6 of ticket 75's kind):** no browser walk, as the environment forbids starting the stack here. Tests stay on Seam 1 (no React tests, nothing to add: no back end change).
 
 **2026-12-14, decision by the user (reviewer's Human Decision Needed, also left open by ticket 75): a 403 counts as state moved.** `stateMoved` is now 409, 410, 404 or 403 (status only). ADR 0062 makes a refused role, ownership or segregation-of-duties check a 403, which the view's `allowed` key stands for, so a 403 means the key was stale and one re-read brings it current. A 400 still keeps the control and does not re-read; a 5xx or an unreachable server does not re-read (the delete-lost-response case stays open, not decided). The shared rule above (409, 410 or 404) in this ticket's table and in ticket 75 read as before 2026-12-14.
+
+**2026-12-14, implementer, correction pass after `/code-reviewer` (thermo-nuclear High, react Medium).**
+
+Fixed:
+- `ProposalForm`, the "Last reported in" Download (`StatusCell`) and `BulkBar` no longer hold their refusal inside a component a re-read can unmount. `FindingsSection` holds one refusal for the rows and the bulk bar (`useRefusal(reload)`), keyed `<findingId>:delete|propose|download` and `bulk`, each with a label ("The proposal for X"). Each control shows its problem where it was; `RefusalNotice` shows it under the list when the row, or the bulk bar, is gone. Choosing another status on a row clears the held refusal (a new attempt, as the form's `key` did before). No new read: still `reload` once, after a refusal that says the state moved.
+- `RefusalNotice` now owns the "shown elsewhere" comparison (`shownFor`: the keys whose controls show their own problem), instead of each caller computing `shown`.
+- `Refusal.show(problem)` for the browser's own early feedback on a chosen file; `showEarly` no longer fakes an `ApiError` or goes near `refuse` (so it can never read, even if `stateMoved` widens).
+
+Left, with reasons:
+- `stateMoved` and the 403 re-read: not touched, the user is deciding whether `csrf-rejected` and `step-up-required` 403s are exempt.
+- The "offered ? form : problem" branch written in six places (thermo-nuclear Medium, code-review/react Low): each has a different form, key and problem layout; one component would take as many props as it saves lines. Left.
+- `refuse` returning whether it re-read (Upload, Replace), and the reread dispatching on the key in `FileSection` with the magic keys "mode" and "manual": a per-key `reread` would need `forKey(key, label, reread)` and change every caller; the coupling is documented on `Refusal.refuse`. Left.
+- The three-level callback to re-read the VA Submission after a refused Confirm, and `ScanReportCard` still at 684 lines and about 14 props: a context for the prepare screen's reads is a larger change than this ticket. Left.
+- `clear` drops whatever is held, including another control's problem (one slot per hook, by design: one problem at a time, as in ticket 75). Left.
+- `Refusals` passed whole to `FindingsTable`/`FindingRow` where only `forKey` is used: kept, `held` is read by the section only, and a `Pick` adds a type for no behaviour. Left.
+- `NoFindingsYet` extraction as a drive-by: it was needed to get `FindingsList` under the fallow cognitive limit after the new prop; it stays in the same commit as the change that required it.
+- Comment lines over 120 columns: Prettier does not wrap comments; not changed.
+- `ConditionalExemptionNotice` shows a bare problem with no lead line: left (its text is the server's, and the panel's own heading is gone with it); worth a look in the walk.
+- A refused Confirm no longer reads the Scan Report modes unless `allowed.edit` flips (permitted by edge 1): to check in the browser walk, which is still not done.
