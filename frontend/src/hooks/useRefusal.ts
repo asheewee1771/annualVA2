@@ -22,6 +22,8 @@ function isCredentialRefusal(problem: Problem): boolean {
 
 /** What a control is given to report a refused action: the problem to show, and the two ways to change it. */
 export interface Refusal {
+  /** The record this control's refusals are held for; none for an action with no record of its own. */
+  key: string | undefined;
   /** The problem of this control's last refused action, until it is tried again. */
   problem: Problem | undefined;
   /**
@@ -30,9 +32,9 @@ export interface Refusal {
    * caller that reads anyway after its own call does not read twice.
    */
   refuse: (failure: unknown) => boolean;
-  /** Shows a problem the browser found itself (early feedback on a chosen file); never reads the screen again. */
-  show: (problem: Problem) => void;
-  /** Forgets the problem: the action is being tried again. */
+  /** Shows a problem the browser found itself (early feedback on a chosen file), or forgets this control's problem when there is none; never reads the screen again. */
+  show: (problem: Problem | undefined) => void;
+  /** Forgets the problem if it is this control's: the action is being tried again. Another record's problem stays. */
   clear: () => void;
 }
 
@@ -47,26 +49,28 @@ export interface Held {
  * The one way a screen holds a refused action's problem and catches up with the server. Keep it in the component that
  * stays mounted (the section, the list, the screen), not in a control whose Allowed Action may turn false once the screen
  * is read again, and show the problem where the control was: it then outlives the control. The result is the {@link
- * Refusal} of an action with no record of its own; `forKey(key, label)` is the Refusal of one record's action in a list
+ * Refusal} of an action with no record of its own; `forKey(key, label, own)` is the Refusal of one record's action in a list
  * (a file, a Finding), whose problem then shows, and marks a field invalid, only for that record, and `held` says what is
  * on hold for the places that show it away from its record. One problem is held at a time: a new refusal replaces it.
- * `reread` is called once after a refusal that says the state moved (with the key of the record), and never at any other
- * time, since every read of some resources is an audit entry.
+ * `reread` (or the record's own, when `forKey` is given one) is called once after a refusal that says the state moved,
+ * and never at any other time (`forKey` and the Refusals it builds are new each render: do not memoise on them), since every read of some resources is an audit entry.
  */
 export function useRefusal(reread: (key: string | undefined) => void) {
   const [held, setHeld] = useState<Held | undefined>(undefined);
-  function forKey(key?: string, label?: string): Refusal {
+  function forKey(key?: string, label?: string, own?: () => void): Refusal {
+    const clear = () => setHeld((current) => (current?.key === key ? undefined : current));
     return {
+      key,
       problem: held && held.key === key ? held.problem : undefined,
-      show: (problem) => setHeld({ key, label, problem }),
+      show: (problem) => (problem ? setHeld({ key, label, problem }) : clear()),
       refuse: (failure) => {
         const problem = failure instanceof ApiError ? failure.problem : UNREACHABLE;
         setHeld({ key, label, problem });
         const moved = stateMoved(problem);
-        if (moved) reread(key);
+        if (moved) (own ?? (() => reread(key)))();
         return moved;
       },
-      clear: () => setHeld(undefined),
+      clear,
     };
   }
   return { ...forKey(), held, forKey };

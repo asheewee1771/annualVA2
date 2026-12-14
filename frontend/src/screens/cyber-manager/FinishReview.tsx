@@ -38,8 +38,19 @@ function FinishReviewLoader({ refusal }: { refusal: Refusal }) {
   const { submissionId, classification, refreshKey, reviewed } = useReviewSession();
   const load = useCallback(() => fetchReadiness(submissionId), [submissionId]);
   const readiness = useResource(load, refreshKey);
-  if (readiness.error) return <ErrorPanel problem={readiness.error.problem} />;
-  if (!readiness.data) return <p className="muted">Loading where the review stands…</p>;
+  // The move's problem shows whatever the readiness read is doing: a failed or slow read must not replace it.
+  if (readiness.error || !readiness.data) {
+    return (
+      <>
+        {refusal.problem ? <FinishProblem problem={refusal.problem} /> : null}
+        {readiness.error ? (
+          <ErrorPanel problem={readiness.error.problem} />
+        ) : (
+          <p className="muted">Loading where the review stands…</p>
+        )}
+      </>
+    );
+  }
   return (
     <FinishReviewPanel
       submissionId={submissionId}

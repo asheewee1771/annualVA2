@@ -14,11 +14,10 @@ import type { ReportFile } from "../../api/reportFiles.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
 import { FilterChips, type Chip } from "../../components/FilterChips.tsx";
 import { ProgressBar } from "../../components/ProgressBar.tsx";
-import { RefusalNotice } from "../../components/RefusalNotice.tsx";
+import { RefusalNotice, RefusalSlots } from "../../components/RefusalNotice.tsx";
 import { useRefusal, type Refusals } from "../../hooks/useRefusal.ts";
 import { useResource, type Resource } from "../../hooks/useResource.ts";
 import { Editable } from "./Editable.tsx";
-import { rowKey, type RowControl } from "./FindingRow.tsx";
 import { BulkBar } from "./BulkBar.tsx";
 import { Pager } from "../shared/Pager.tsx";
 import { FindingsTable } from "./FindingsTable.tsx";
@@ -28,8 +27,7 @@ const PAGE_SIZE = 100;
 
 const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
 
-/** The controls of a row and the bulk bar, whose refusals this section holds. */
-const ROW_CONTROLS: readonly RowControl[] = ["delete", "propose", "download"];
+/** The key under which this section holds the bulk bar's refusal. */
 const BULK_KEY = "bulk";
 
 type ChipKey = "attention" | "all" | "disputed" | "criticalHigh";
@@ -361,61 +359,55 @@ export function FindingsSection({
 
   return (
     <section className="card" aria-labelledby="findings">
-      <h3 id="findings" ref={heading} tabIndex={-1}>
-        Findings
-      </h3>
-      <p className="muted">
-        Every Finding needs a status before you can submit. Choose one on its row and give what it requires, or tick
-        several and apply one status to them all; the Cyber Manager then confirms it or sends it back.
-      </p>
-      <ReadinessPanel readiness={readiness} />
-      <FilterChips label="Show Findings" chips={CHIPS} selected={chip} onSelect={choose} />
-      <FindingsList
-        submissionId={submissionId}
-        filter={filter}
-        chip={chip}
-        findings={findings}
-        page={page}
-        onPage={setPage}
-        selection={selection}
-        memos={memos}
-        classification={classification}
-        onProposed={reload}
-        refusals={refusals}
-        onDeleted={(findingId) => {
-          // The deleted Finding's row goes with its buttons: the focus goes to the heading, above the new counts.
-          selection.forget(findingId);
-          reload();
-          onFindingDeleted();
-          heading.current?.focus();
-        }}
-      />
-      <RefusalNotice
-        held={refusals.held}
-        shownFor={[
-          ...(findings.data?.items ?? []).flatMap((finding) =>
-            ROW_CONTROLS.map((control) => rowKey(finding.id, control)),
-          ),
-          ...(selection.selected.size > 0 ? [BULK_KEY] : []),
-        ]}
-      />
-      {selection.selected.size > 0 ? (
-        <Editable>
-          <BulkBar
-            submissionId={submissionId}
-            selectedIds={[...selection.selected]}
-            memos={memos}
-            classification={classification}
-            refusal={refusals.forKey(BULK_KEY, "Applying one status to the selected Findings")}
-            onApplied={() => {
-              selection.clear();
-              reload();
-              heading.current?.focus();
-            }}
-            onClear={selection.clear}
-          />
-        </Editable>
-      ) : null}
+      <RefusalSlots>
+        <h3 id="findings" ref={heading} tabIndex={-1}>
+          Findings
+        </h3>
+        <p className="muted">
+          Every Finding needs a status before you can submit. Choose one on its row and give what it requires, or tick
+          several and apply one status to them all; the Cyber Manager then confirms it or sends it back.
+        </p>
+        <ReadinessPanel readiness={readiness} />
+        <FilterChips label="Show Findings" chips={CHIPS} selected={chip} onSelect={choose} />
+        <FindingsList
+          submissionId={submissionId}
+          filter={filter}
+          chip={chip}
+          findings={findings}
+          page={page}
+          onPage={setPage}
+          selection={selection}
+          memos={memos}
+          classification={classification}
+          onProposed={reload}
+          refusals={refusals}
+          onDeleted={(findingId) => {
+            // The deleted Finding's row goes with its buttons: the focus goes to the heading, above the new counts.
+            selection.forget(findingId);
+            reload();
+            onFindingDeleted();
+            heading.current?.focus();
+          }}
+        />
+        <RefusalNotice held={refusals.held} />
+        {selection.selected.size > 0 ? (
+          <Editable>
+            <BulkBar
+              submissionId={submissionId}
+              selectedIds={[...selection.selected]}
+              memos={memos}
+              classification={classification}
+              refusal={refusals.forKey(BULK_KEY, "Applying one status to the selected Findings")}
+              onApplied={() => {
+                selection.clear();
+                reload();
+                heading.current?.focus();
+              }}
+              onClear={selection.clear}
+            />
+          </Editable>
+        ) : null}
+      </RefusalSlots>
     </section>
   );
 }

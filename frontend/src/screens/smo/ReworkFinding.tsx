@@ -4,6 +4,7 @@ import type { Problem } from "../../api/problem.ts";
 import type { ReportFile } from "../../api/reportFiles.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
 import type { Refusal } from "../../hooks/useRefusal.ts";
+import { useRefusalShown } from "../../components/RefusalNotice.tsx";
 import {
   inputFor,
   proposalDetail,
@@ -242,6 +243,8 @@ export function ReworkFinding({
   // Once saved, the Finding has left the queue: nothing more is picked or saved for it while the next one loads.
   const [saved, setSaved] = useState(false);
   const open = editable && !saved;
+  // The problem sits in the status fields, which show only while the form is open and a status is chosen.
+  useRefusalShown(refusal, open && chosen !== undefined);
 
   function pick(index: number) {
     const spec = STATUSES[index];

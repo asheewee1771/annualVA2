@@ -12,7 +12,7 @@ import { fetchScanReportModes, type ScanReportMode } from "../../api/scanReports
 import { fetchReturns, fetchSubmission, type Submission, type SubmissionReturn } from "../../api/submissions.ts";
 import { AppLink } from "../../app/AppLink.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
-import { RefusalNotice } from "../../components/RefusalNotice.tsx";
+import { RefusalNotice, RefusalSlots } from "../../components/RefusalNotice.tsx";
 import { useRefusal } from "../../hooks/useRefusal.ts";
 import { useResource } from "../../hooks/useResource.ts";
 import { reportTitle } from "../shared/scanReports.ts";
@@ -196,7 +196,7 @@ function QueueAndFinding({
   // here, with the Finding it came from, and shown where that Finding was.
   const refusals = useRefusal(onSaved);
   return (
-    <>
+    <RefusalSlots>
       <QueueSection queue={queue} current={current} at={at} onMove={setIndex} />
       {current ? (
         <ReworkFinding
@@ -209,8 +209,8 @@ function QueueAndFinding({
           refusal={refusals.forKey(current.finding.id, current.finding.identifier)}
         />
       ) : null}
-      <RefusalNotice held={refusals.held} lead="Saving" shownFor={editable && current ? [current.finding.id] : []} />
-    </>
+      <RefusalNotice held={refusals.held} lead="Saving" />
+    </RefusalSlots>
   );
 }
 

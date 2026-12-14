@@ -8,6 +8,7 @@ import {
 } from "../../api/findings.ts";
 import { fetchReportFileContent, type ReportFile } from "../../api/reportFiles.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { useRefusalShown } from "../../components/RefusalNotice.tsx";
 import type { Refusal, Refusals } from "../../hooks/useRefusal.ts";
 import {
   inputFor,
@@ -29,7 +30,7 @@ import { reportTitle } from "../shared/scanReports.ts";
 type Values = Partial<Record<FieldName, string>>;
 
 /** The controls of a row whose refusal the list holds. */
-export type RowControl = "delete" | "propose" | "download";
+type RowControl = "delete" | "propose" | "download";
 
 const CONTROL_WORDS: Readonly<Record<RowControl, string>> = {
   delete: "The deletion of",
@@ -38,7 +39,7 @@ const CONTROL_WORDS: Readonly<Record<RowControl, string>> = {
 };
 
 /** The key under which the list holds a refusal of one of a row's controls. */
-export function rowKey(findingId: string, control: RowControl): string {
+function rowKey(findingId: string, control: RowControl): string {
   return `${findingId}:${control}`;
 }
 
@@ -63,6 +64,7 @@ function ProposalForm({
   const [values, setValues] = useState<Values>({});
   const [busy, setBusy] = useState(false);
   const { problem, clear, refuse } = refusal;
+  useRefusalShown(refusal);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -155,6 +157,8 @@ function StatusCell({
   refusal: Refusal;
 }) {
   const proposal = finding.currentProposal;
+  // The problem is shown with a proposal; without one the row has nothing to show it in.
+  useRefusalShown(refusal, proposal !== undefined);
   if (!proposal) {
     return (
       <td>
@@ -279,6 +283,7 @@ export function FindingRow({
     refusals.forKey(rowKey(finding.id, control), `${CONTROL_WORDS[control]} ${finding.identifier}`);
   const deleteRefusal = refusalFor("delete");
   const proposeRefusal = refusalFor("propose");
+  useRefusalShown(deleteRefusal);
   const proposal = finding.currentProposal;
   const selectId = `${finding.id}-status`;
   const tickId = `${finding.id}-tick`;

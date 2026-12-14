@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { fetchFindings, reviewFinding, type Finding, type FindingFilter } from "../../api/findings.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
-import { RefusalNotice } from "../../components/RefusalNotice.tsx";
+import { RefusalNotice, RefusalSlots, useRefusalShown } from "../../components/RefusalNotice.tsx";
 import { useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
 import { FindingReview } from "../shared/FindingCells.tsx";
 import { FINDINGS_PAGE_SIZE, FindingsList } from "../shared/FindingsList.tsx";
@@ -23,6 +23,7 @@ function FindingReviewCell({
   refusal: Refusal;
 }) {
   const proposal = finding.currentProposal;
+  useRefusalShown(refusal);
   return (
     <>
       <FindingReview finding={finding} />
@@ -73,21 +74,21 @@ export function ReviewFindingsList({
     [submissionId, filter],
   );
   return (
-    <FindingsList
-      load={load}
-      refreshKey={session.refreshKey}
-      heading={heading}
-      caption={caption}
-      reviewCell={(finding) => (
-        <FindingReviewCell
-          finding={finding}
-          session={session}
-          refusal={refusals.forKey(finding.id, finding.identifier)}
-        />
-      )}
-      after={(items) => (
-        <RefusalNotice held={refusals.held} lead="The review of" shownFor={items.map((finding) => finding.id)} />
-      )}
-    />
+    <RefusalSlots>
+      <FindingsList
+        load={load}
+        refreshKey={session.refreshKey}
+        heading={heading}
+        caption={caption}
+        reviewCell={(finding) => (
+          <FindingReviewCell
+            finding={finding}
+            session={session}
+            refusal={refusals.forKey(finding.id, finding.identifier)}
+          />
+        )}
+        after={<RefusalNotice held={refusals.held} lead="The review of" />}
+      />
+    </RefusalSlots>
   );
 }

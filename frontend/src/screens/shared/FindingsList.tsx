@@ -102,8 +102,8 @@ export function FindingsList({
   heading: string;
   caption: string;
   reviewCell: ReviewCell;
-  /** What follows the list, given the Findings on the page now (none while there are none), such as a refusal for a Finding that left it. */
-  after?: (items: readonly Finding[]) => ReactNode;
+  /** What follows the list, such as a refusal for a Finding that left it. */
+  after?: ReactNode;
 }) {
   const [page, setPage] = useState(0);
   const loadPage = useCallback(() => load(page), [load, page]);
@@ -119,7 +119,7 @@ export function FindingsList({
       {findings.error ? <ErrorPanel problem={findings.error.problem} /> : null}
       {findings.loading && !result ? <p className="muted">Loading the Findings…</p> : null}
       {result ? <FindingsPageView result={result} caption={caption} reviewCell={reviewCell} onPage={setPage} /> : null}
-      {after ? after(result?.items ?? []) : null}
+      {after}
     </>
   );
 }

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { MAX_BATCH_SIZE, proposeInBulk, type FindingStatus } from "../../api/findings.ts";
 import type { ReportFile } from "../../api/reportFiles.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { useRefusalShown } from "../../components/RefusalNotice.tsx";
 import type { Refusal } from "../../hooks/useRefusal.ts";
 import { inputFor, statusSpec, STATUSES, type FieldName } from "../shared/findingStatuses.ts";
 import { ProposalFieldInput } from "./ProposalFieldInput.tsx";
@@ -35,6 +36,7 @@ export function BulkBar({
   const [values, setValues] = useState<Values>({});
   const [busy, setBusy] = useState(false);
   const { problem, clear, refuse } = refusal;
+  useRefusalShown(refusal);
   const count = selectedIds.length;
   const tooMany = count > MAX_BATCH_SIZE;
 
