@@ -83,9 +83,11 @@ function VaHappenedForm({
 }
 
 /**
- * Where a conditional Exemption stands for its SMO/Tech Lead (story 47): until its scheduled VA is recorded, the VA
- * happened form and the day it lapses by; once recorded, waiting on a VA POC's confirmation; then confirmed. A lapsed one
- * says so: the VA Submission is back where it was before the request, with new windows, or Not Endorsed.
+ * Where a conditional Exemption stands for its SMO/Tech Lead (story 47): the VA happened form and the day it lapses by
+ * while the server says it may be recorded (`allowed.recordVa`, which reads today from its clock, so the form goes on
+ * the day after the lapse date, though the lapse job has not run yet: ADR 0062); once recorded, waiting on a VA POC's
+ * confirmation; then confirmed. A lapsed one says so: the VA Submission is back where it was before the request, with new
+ * windows, or Not Endorsed.
  */
 export function ConditionalExemptionPanel({
   exemption,
@@ -96,6 +98,19 @@ export function ConditionalExemptionPanel({
   classification: string;
   onRecorded: () => void;
 }) {
+  if (exemption.allowed.recordVa) {
+    return (
+      <section className="card" aria-labelledby="va-happened">
+        <h3 id="va-happened">Record the scheduled VA</h3>
+        <p>
+          Conditional: this Exemption rests on a VA scheduled for {dayLabel(exemption.vaDate)}. Record that it happened
+          by {dayLabel(exemption.lapsesOn)}, or the Exemption lapses and the VA Submission goes back where it was before
+          the request, with two weeks to submit.
+        </p>
+        <VaHappenedForm exemption={exemption} classification={classification} onRecorded={onRecorded} />
+      </section>
+    );
+  }
   if (exemption.lapsedAt) {
     return (
       <div className="notice" role="status">
@@ -125,14 +140,8 @@ export function ConditionalExemptionPanel({
     );
   }
   return (
-    <section className="card" aria-labelledby="va-happened">
-      <h3 id="va-happened">Record the scheduled VA</h3>
-      <p>
-        Conditional: this Exemption rests on a VA scheduled for {dayLabel(exemption.vaDate)}. Record that it happened by{" "}
-        {dayLabel(exemption.lapsesOn)}, or the Exemption lapses and the VA Submission goes back where it was before the
-        request, with two weeks to submit.
-      </p>
-      <VaHappenedForm exemption={exemption} classification={classification} onRecorded={onRecorded} />
-    </section>
+    <div className="notice" role="status">
+      <p>Conditional: the scheduled VA cannot be recorded here now.</p>
+    </div>
   );
 }

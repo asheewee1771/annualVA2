@@ -1,8 +1,11 @@
 package sg.annualva.submission;
 
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -55,16 +58,35 @@ class SegregationOfDuties {
      *     about the System (and the VA Submission when there is one)
      */
     void require(SubmissionStep step, UUID systemId, @Nullable UUID submissionId, AuditEvent refusedAs) {
-        Set<UUID> assigned = assignedAtAnotherStep(step);
-        boolean conflicted = submissionId == null
-                ? assigned.contains(systemId)
-                : !store.conflicted(List.of(submissionId), user.id(), step, assigned).isEmpty();
-        if (conflicted) {
+        if (!conflictedSystems(Collections.singletonMap(systemId, submissionId), step).isEmpty()) {
             audit.recordIndependently(refusedAs.with(DetailKey.REASON, "sod-conflict"));
             throw new RejectedRequestException(HttpStatus.FORBIDDEN, "sod-conflict",
                     "Segregation of duties: you acted at, or are assigned to, another step of this VA Submission, so "
                     + "you cannot act at this one.");
         }
+    }
+
+    /**
+     * The Systems among these where the rule refuses the caller this step, each with its VA Submission, or null before it
+     * has one (a start, an Exemption request on a System with none), when only the Register's assignment can conflict. The
+     * one statement {@link #require} refuses by, asked for many Systems at once for a view's Allowed Actions (ADR 0062).
+     */
+    Set<UUID> conflictedSystems(Map<UUID, @Nullable UUID> submissionBySystem, SubmissionStep step) {
+        Set<UUID> assigned = assignedAtAnotherStep(step);
+        Set<UUID> conflicted = new HashSet<>();
+        Map<UUID, UUID> systemOf = new HashMap<>();
+        submissionBySystem.forEach((systemId, submissionId) -> {
+            if (submissionId == null) {
+                if (assigned.contains(systemId)) {
+                    conflicted.add(systemId);
+                }
+            } else {
+                systemOf.put(submissionId, systemId);
+            }
+        });
+        store.conflicted(systemOf.keySet(), user.id(), step, assigned)
+                .forEach(submissionId -> conflicted.add(systemOf.get(submissionId)));
+        return conflicted;
     }
 
     /** The VA Submissions among these where the rule refuses the caller this step, for a read model that marks them. */

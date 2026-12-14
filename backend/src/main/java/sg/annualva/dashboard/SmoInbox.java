@@ -2,6 +2,7 @@ package sg.annualva.dashboard;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -9,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import sg.annualva.access.Need;
 import sg.annualva.cycle.CycleCalendar;
 import sg.annualva.cycle.VaCycle;
+import sg.annualva.submission.Submissions;
 
 /**
  * The SMO/Tech Lead's inbox (stories 18 and 71): the Systems the caller submits for, in one VA Cycle, each in its
@@ -47,21 +49,25 @@ public class SmoInbox {
      * @param nextActionDueOn the last day of the window the state waits on; null when no window runs (frozen, or final)
      * @param overdue whether its window passed without the next step; nothing locks
      * @param exemptionLapsed whether a conditional Exemption of it lapsed, its VA not recorded in time (ticket 42)
+     * @param allowed what the caller may do with it now (ADR 0062): start it, request an Exemption for it
      */
     public record Item(
             UUID id, String systemId, String name, int quarter, SystemState state, @Nullable UUID submissionId,
             LocalDate submitDue, LocalDate reviewDue, LocalDate endorseDue, @Nullable NextAction nextAction,
-            @Nullable LocalDate nextActionDueOn, InboxGroup group, boolean overdue, boolean exemptionLapsed) {}
+            @Nullable LocalDate nextActionDueOn, InboxGroup group, boolean overdue, boolean exemptionLapsed,
+            Submissions.InboxAllowed allowed) {}
 
     /** @param cycle the VA Cycle's year */
     public record Inbox(int cycle, List<Item> systems, List<HandledOutside> handledOutsideApp) {}
 
     private final CycleCalendar calendar;
     private final DashboardSystems systems;
+    private final Submissions submissions;
 
-    SmoInbox(CycleCalendar calendar, DashboardSystems systems) {
+    SmoInbox(CycleCalendar calendar, DashboardSystems systems, Submissions submissions) {
         this.calendar = calendar;
         this.systems = systems;
+        this.submissions = submissions;
     }
 
     /**
@@ -72,14 +78,17 @@ public class SmoInbox {
     public Inbox inbox(@Nullable Integer requested) {
         VaCycle cycle = calendar.running(requested);
         DashboardSystems.Rows rows = systems.in(cycle, Need.SUBMIT);
-        return new Inbox(cycle.year(), rows.live().stream().map(SmoInbox::item).toList(), rows.handledOutside());
+        Map<UUID, Submissions.InboxAllowed> allowed = submissions.inboxAllowed(
+                rows.live().stream().map(row -> row.system().id()).toList(), cycle.year());
+        return new Inbox(cycle.year(), rows.live().stream().map(row -> item(row, allowed.get(row.system().id())))
+                .toList(), rows.handledOutside());
     }
 
-    private static Item item(DashboardSystems.Row row) {
+    private static Item item(DashboardSystems.Row row, Submissions.InboxAllowed allowed) {
         NextAction next = nextAction(row.state());
         return new Item(row.system().id(), row.system().systemId(), row.system().name(), row.system().quarter(),
                 row.state(), row.submissionId(), row.submitDue(), row.reviewDue(), row.endorseDue(), next, row.dueOn(),
-                group(next), row.overdue(), row.exemptionLapsed());
+                group(next), row.overdue(), row.exemptionLapsed(), allowed);
     }
 
     /**

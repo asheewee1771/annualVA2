@@ -119,25 +119,10 @@ public class Exemptions {
     /** The fixed code of the decision step-up (IM8 ac-2): approving and rejecting alike. */
     static final String DECIDE_INTENT = "exemption-decide";
 
-    /** Requesting: the SMO/Tech Lead, from any state before Endorsed in which nothing is pending. */
-    private static final StepGates.Gate REQUESTING = new StepGates.Gate(SubmissionStep.SUBMIT,
-            EnumSet.of(SubmissionState.NOT_STARTED, SubmissionState.DRAFT, SubmissionState.IN_REVIEW,
-                    SubmissionState.RETURNED_FOR_REWORK, SubmissionState.AWAITING_ENDORSEMENT),
-            "state-not-exemptible",
-            "An Exemption can be requested only before the VA Submission is endorsed, and not while one is pending.");
-
     /** Deciding: a VA POC, at the endorsing step (ADR 0042), while the VA Submission is Exemption Requested. */
     private static final StepGates.Gate DECIDING = new StepGates.Gate(SubmissionStep.ENDORSE,
             EnumSet.of(SubmissionState.EXEMPTION_REQUESTED), "state-not-decidable",
             "This Exemption can be decided only while its VA Submission is Exemption Requested.");
-
-    /**
-     * Recording that a conditional Exemption's scheduled VA happened: the SMO/Tech Lead, while it is Exempted. Allowed
-     * after the VA Cycle has closed (spec: a Q4 conditional Exemption resolves after the close; ADR 0044 item 6).
-     */
-    private static final StepGates.Gate RECORDING = StepGates.Gate.afterClose(SubmissionStep.SUBMIT,
-            EnumSet.of(SubmissionState.EXEMPTED), "state-not-exempted",
-            "The VA can be recorded only while the VA Submission is Exempted on a conditional Exemption.");
 
     /** Confirming a recorded VA: a VA POC, at the endorsing step, while it is Exempted; after the close too. */
     private static final StepGates.Gate CONFIRMING = StepGates.Gate.afterClose(SubmissionStep.ENDORSE,
@@ -197,7 +182,7 @@ public class Exemptions {
     public Exemption request(UUID systemId, Request request) {
         AuditEvent refusedAs = actor.attribute(AuditEvent.of(AuditAction.EXEMPTION_REQUESTED, AuditOutcome.REFUSED));
         UUID id = submissions.forRequest(systemId, request.cycle(), refusedAs);
-        StepGates.AtStep target = gates.atStep(id, REQUESTING, refusedAs, StepGates.Hold.EXCLUSIVE);
+        StepGates.AtStep target = gates.atStep(id, StepGates.REQUESTING, refusedAs, StepGates.Hold.EXCLUSIVE);
         SubmissionStore.Row row = store.find(id).orElseThrow(ResourceNotFoundException::new);
         ExemptionFields.Parsed fields = ExemptionFields.parse(request, quarterOf(row), calendar.today());
         requireNothingScanning(target);
@@ -250,33 +235,24 @@ public class Exemptions {
     @Transactional
     public Exemption recordVa(UUID exemptionId, VaHappened happened) {
         UUID submissionId = exemptions.find(exemptionId).orElseThrow(ResourceNotFoundException::new).submissionId();
-        StepGates.AtStep target = gates.atStep(submissionId, RECORDING,
+        StepGates.AtStep target = gates.atStep(submissionId, StepGates.RECORDING,
                 refusedAs(AuditAction.EXEMPTION_VA_RECORDED, exemptionId), StepGates.Hold.EXCLUSIVE);
         // Read again with the VA Submission held, so a record that committed meanwhile is seen.
         ExemptionStore.Row exemption = exemptions.find(exemptionId).orElseThrow(ResourceNotFoundException::new);
         LocalDate today = calendar.today();
-        LocalDate lapsesOn = exemption.lapsesOn();
-        if (lapsesOn == null) {
-            throw refused(target, "not-conditional", "This Exemption is not conditional: there is no VA to record.");
-        }
-        if (exemption.vaRecordedAt() != null) {
-            throw alreadyRecorded(target);
-        }
-        if (today.isAfter(lapsesOn)) {
-            // A lapsed Exemption's lapse date has passed too.
-            throw refused(target, "exemption-lapsed",
-                    "This conditional Exemption lapsed: its VA was not recorded by its lapse date.");
-        }
+        StepGates.recordingRefusal(exemption, today).ifPresent(why -> {
+            throw refused(target, why);
+        });
         ExemptionFields.Happened fields = ExemptionFields.happened(happened, quarterOf(target), today);
         Instant now = clock.instant();
         if (!exemptions.recordVa(exemptionId, fields.vaDate(), fields.evidence(), user.id(), now)) {
-            throw alreadyRecorded(target);
+            throw refused(target, StepGates.ALREADY_RECORDED);
         }
         return succeeded(target, AuditAction.EXEMPTION_VA_RECORDED, ExemptionEvent.Kind.VA_RECORDED, exemptionId, now);
     }
 
-    private RejectedRequestException alreadyRecorded(StepGates.AtStep target) {
-        return refused(target, "already-recorded", "This Exemption's VA has been recorded already.");
+    private RejectedRequestException refused(StepGates.AtStep target, StepGates.Refused why) {
+        return refused(target, why.reason(), why.sentence());
     }
 
     /**

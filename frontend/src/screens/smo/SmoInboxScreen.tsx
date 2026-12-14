@@ -1,12 +1,6 @@
 import { useCallback, useState } from "react";
 import { dayLabel } from "../../api/cycles.ts";
-import {
-  fetchSmoInbox,
-  type InboxGroup,
-  type InboxSystem,
-  type NextAction,
-  type SystemState,
-} from "../../api/dashboards.ts";
+import { fetchSmoInbox, type InboxGroup, type InboxSystem, type NextAction } from "../../api/dashboards.ts";
 import { ApiError, type Problem } from "../../api/problem.ts";
 import { startSubmission } from "../../api/submissions.ts";
 import { AppLink } from "../../app/AppLink.tsx";
@@ -46,21 +40,9 @@ function nextLabel({ state, nextAction, nextActionDueOn }: InboxSystem): string 
 
 const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
 
-/**
- * The states an Exemption can be requested in: any before Endorsed with no request pending (story 43). It only decides
- * whether the link is offered; the server's gate (`Exemptions.REQUESTING`) refuses every other state.
- */
-const EXEMPTIBLE: ReadonlySet<SystemState> = new Set<SystemState>([
-  "NOT_STARTED",
-  "DRAFT",
-  "IN_REVIEW",
-  "RETURNED_FOR_REWORK",
-  "AWAITING_ENDORSEMENT",
-]);
-
-/** A way to request an Exemption, while the System can take one; the server decides. */
+/** A way to request an Exemption, while the server's `allowed.requestExemption` says the System can take one. */
 function ExemptionAction({ system }: { system: InboxSystem }) {
-  if (!EXEMPTIBLE.has(system.state)) return null;
+  if (!system.allowed.requestExemption) return null;
   return (
     <>
       {" "}
@@ -72,8 +54,8 @@ function ExemptionAction({ system }: { system: InboxSystem }) {
 }
 
 /**
- * What a System's row offers: Start while it is Not Started (a VA Submission a rejected Exemption request made
- * included), a way back into the VA Submission once it is started.
+ * What a System's row offers: Start while the server's `allowed.start` says so (Not Started, a VA Submission a rejected
+ * Exemption request made included), a way back into the VA Submission once it is started.
  */
 function RowAction({
   system,
@@ -93,6 +75,7 @@ function RowAction({
       </AppLink>
     );
   }
+  if (!system.allowed.start) return null;
   return (
     <button
       type="button"

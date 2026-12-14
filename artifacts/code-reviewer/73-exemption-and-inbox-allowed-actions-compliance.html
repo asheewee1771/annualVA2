@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Code Review — 73-exemption-and-inbox-allowed-actions</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans">
+    <div class="sticky top-0 z-10 bg-white border-b border-slate-200 shadow-sm px-6 py-3 flex items-center gap-3 flex-wrap">
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">Overall PASS</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">build PASS 0/0/0/0</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">thermo-nuclear WARN 0/0/3/4</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">code-review WARN 0/0/0/2</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">semgrep PASS 0/0/0/0</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">im8 PASS (carried) 0/0/0/2</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">react PASS 0/0/0/3</span>
+      <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">springboot PASS 0/0/0/3</span>
+      <span class="ml-auto font-mono text-sm text-slate-500">worktree-agent-a2f5b707bebd50056</span>
+    </div>
+    <main class="max-w-5xl mx-auto px-6 py-10 space-y-6">
+      <div class="rounded-lg border border-slate-200 bg-white shadow-sm p-6 space-y-6">
+        <div>
+          <h2 class="text-xl font-bold text-slate-900">Executive Summary</h2>
+          <p class="text-xs text-slate-500 mt-1">Ticket 73 (exemption and inbox Allowed Actions), re-aggregation after one correction pass (fast mode). Range e346bb6..e66eb3e. Counts are Critical / High / Medium / Low.</p>
+        </div>
+        <table class="w-full text-sm text-left border border-slate-100">
+          <thead>
+            <tr class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50">
+              <th class="px-4 py-2">Check</th>
+              <th class="px-4 py-2">Status</th>
+              <th class="px-4 py-2">C / H / M / L</th>
+              <th class="px-4 py-2">Summary</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="border-t border-slate-100">
+              <td class="px-4 py-2">build</td>
+              <td class="px-4 py-2">PASS</td>
+              <td class="px-4 py-2 font-mono text-xs">0 / 0 / 0 / 0</td>
+              <td class="px-4 py-2">Fast mode: results read from the verify log. 1491 tests green, coverage 98% line and 91% branch, npm run check clean, tech-arch doc current.</td>
+            </tr>
+            <tr class="border-t border-slate-100">
+              <td class="px-4 py-2">thermo-nuclear</td>
+              <td class="px-4 py-2">WARN</td>
+              <td class="px-4 py-2 font-mono text-xs">0 / 0 / 3 / 4</td>
+              <td class="px-4 py-2">Layering and ownership of the inbox keys and exemption rules; no file crosses 1k lines.</td>
+            </tr>
+            <tr class="border-t border-slate-100">
+              <td class="px-4 py-2">code-review</td>
+              <td class="px-4 py-2">WARN</td>
+              <td class="px-4 py-2 font-mono text-xs">0 / 0 / 0 / 2</td>
+              <td class="px-4 py-2">Round 1 Medium downgraded to Low: the start key relies on the caller's set, now a stated and tested contract.</td>
+            </tr>
+            <tr class="border-t border-slate-100">
+              <td class="px-4 py-2">semgrep</td>
+              <td class="px-4 py-2">PASS</td>
+              <td class="px-4 py-2 font-mono text-xs">0 / 0 / 0 / 0</td>
+              <td class="px-4 py-2">328 rules over 10 changed files, no findings.</td>
+            </tr>
+            <tr class="border-t border-slate-100">
+              <td class="px-4 py-2">im8 (carried from round 1)</td>
+              <td class="px-4 py-2">PASS</td>
+              <td class="px-4 py-2 font-mono text-xs">0 / 0 / 0 / 2</td>
+              <td class="px-4 py-2">Not re-run. Since round 1 the correction pass changed StepGates.inboxAllowed (submission read once), SegregationOfDuties.require (singletonMap instead of a one-entry HashMap, same rule), Javadoc, three added Seam 1 tests, one more SoD test, ADR 0062 text and a panel notice reword. No auth, logging or input handling changed.</td>
+            </tr>
+            <tr class="border-t border-slate-100">
+              <td class="px-4 py-2">react</td>
+              <td class="px-4 py-2">PASS</td>
+              <td class="px-4 py-2 font-mono text-xs">0 / 0 / 0 / 3</td>
+              <td class="px-4 py-2">Server-driven actions replace client business logic; hook order, purity and types fine.</td>
+            </tr>
+            <tr class="border-t border-slate-100">
+              <td class="px-4 py-2">springboot</td>
+              <td class="px-4 py-2">PASS</td>
+              <td class="px-4 py-2 font-mono text-xs">0 / 0 / 0 / 3</td>
+              <td class="px-4 py-2">All seven Spring skills pass; authorisation not weakened, no logging change.</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="space-y-3 pt-3 border-t border-slate-100">
+          <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide">High-Priority Issues</h3>
+          <p class="text-sm text-slate-600">None. No Critical or High findings in any check. Three Medium findings, all from thermo-nuclear (maintainability and layering), are listed in its card.</p>
+        </div>
+      </div>
+
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">build</span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">PASS</span>
+        </summary>
+        <table class="w-full text-sm border-t border-slate-100">
+          <thead><tr class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50"><th class="px-4 py-2 text-left">Severity</th><th class="px-4 py-2 text-left">File</th><th class="px-4 py-2 text-left">Line</th><th class="px-4 py-2 text-left">Description</th></tr></thead>
+          <tbody><tr><td colspan="4" class="px-4 py-3 text-slate-400 text-center">No findings</td></tr></tbody>
+        </table>
+        <p class="px-5 py-3 text-xs text-slate-500">Fast mode: back-end suite and npm run check were not rerun; results read from the verify log (diff fingerprint matched). Maven verify BUILD SUCCESS, 1491 tests, 0 failures, 1 skipped; JaCoCo 98% instructions, 91% branches. Prettier, tsc, vite build, no-raw-html, dependency-cruiser and fallow clean. Tech architecture doc check current.</p>
+      </details>
+
+      <details open class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">thermo-nuclear</span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN</span>
+        </summary>
+        <table class="w-full text-sm border-t border-slate-100">
+          <thead><tr class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50"><th class="px-4 py-2 text-left">Severity</th><th class="px-4 py-2 text-left">File</th><th class="px-4 py-2 text-left">Line</th><th class="px-4 py-2 text-left">Description</th></tr></thead>
+          <tbody>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-amber-600">Medium</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/dashboard/SmoInbox.java; submission/Submissions.java; submission/StepGates.java</td><td class="px-4 py-2">-</td><td class="px-4 py-2">M1: the inbox Allowed Actions refetch state and ids that DashboardSystems.Row already carries (extra store.inCycle query and a rebuilt map); two sources of state for one view, plus a Javadoc caveat that exists only because the lookup is independent.</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-amber-600">Medium</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/Submissions.java</td><td class="px-4 py-2">-</td><td class="px-4 py-2">M2: pass-through layering. Submissions.inboxAllowed is a thin wrapper and the public InboxAllowed record is a dashboard contract living in the aggregate; the concept is spread over SmoInbox, Submissions, StepGates and SegregationOfDuties.</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-amber-600">Medium</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/StepGates.java; Exemptions.java</td><td class="px-4 py-2">-</td><td class="px-4 py-2">M3: StepGates now owns exemption-specific rules (RECORDING, recordingRefusal, NOT_CONDITIONAL, ALREADY_RECORDED, EXEMPTION_LAPSED, mayRecordVa) and Exemptions gained a refused(target, Refused) overload that only unpacks a record; cross-references between the two classes.</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/SegregationOfDuties.java</td><td class="px-4 py-2">-</td><td class="px-4 py-2">L1: conflictedSystems encodes "no submission yet" as a null map value and the single-item path allocates a map, a set and a reverse map; an explicit pair would make the invariant visible.</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/dashboard/SmoInbox.java</td><td class="px-4 py-2">-</td><td class="px-4 py-2">L2: allowed.get(id) is an unchecked map get; a missing key would be a message-less NullPointerException.</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/SmoInboxScreen.tsx</td><td class="px-4 py-2">-</td><td class="px-4 py-2">L3: RowAction checks submissionId first, so a Not Started row that has a submission shows View and never reaches allowed.start, although the comments say Start is offered.</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/ConditionalExemptionPanel.tsx</td><td class="px-4 py-2">-</td><td class="px-4 py-2">L4: the generic final fallback merges distinct reasons and the branch order is partly redundant with allowed.recordVa; near-identical key doc blocks repeated in Java and TS.</td></tr>
+          </tbody>
+        </table>
+        <p class="px-5 py-3 text-xs text-slate-500">Positives: rules shared with the commands, the screen's EXEMPTIBLE set deleted, SoD asked once for all Systems (no N+1), InboxAllowedTest pins the behaviour. Submissions.java 896 lines, StepGates.java 333, Exemptions.java 401.</p>
+      </details>
+
+      <details open class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">code-review</span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800">WARN</span>
+        </summary>
+        <table class="w-full text-sm border-t border-slate-100">
+          <thead><tr class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50"><th class="px-4 py-2 text-left">Severity</th><th class="px-4 py-2 text-left">File</th><th class="px-4 py-2 text-left">Line</th><th class="px-4 py-2 text-left">Description</th></tr></thead>
+          <tbody>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/Submissions.java; dashboard/DashboardSystems.java</td><td class="px-4 py-2">-</td><td class="px-4 py-2">The inbox start key relies on the caller passing only live Systems. The handled-outside rule is stated twice (placed and DashboardSystems.rows) and Submissions.inboxAllowed is public with only Javadoc enforcing the precondition. Now a stated contract guarded by three Seam 1 tests; optional hardening only (Medium downgraded to Low).</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/ConditionalExemptionPanel.tsx</td><td class="px-4 py-2">-</td><td class="px-4 py-2">The reworded notice "the scheduled VA cannot be recorded here now" is generic and gives no next step during the lapse-job gap; the ADR's open item (refused record whose key turns false drops the form and its message) is documented, not fixed.</td></tr>
+          </tbody>
+        </table>
+        <p class="px-5 py-3 text-xs text-slate-500">Spec points checked with no findings: start and requestExemption keys, recordVa predicate shared with the command and read through the Clock, round-1 refactor pinned by tests, repo standards. The untracked prior report file is not part of the commits.</p>
+      </details>
+
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">semgrep</span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">PASS</span>
+        </summary>
+        <table class="w-full text-sm border-t border-slate-100">
+          <thead><tr class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50"><th class="px-4 py-2 text-left">Severity</th><th class="px-4 py-2 text-left">File</th><th class="px-4 py-2 text-left">Line</th><th class="px-4 py-2 text-left">Description</th></tr></thead>
+          <tbody><tr><td colspan="4" class="px-4 py-3 text-slate-400 text-center">No findings</td></tr></tbody>
+        </table>
+        <p class="px-5 py-3 text-xs text-slate-500">p/security-audit and p/default, 328 rules, 10 changed .java/.ts/.tsx files, 0 errors.</p>
+      </details>
+
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">im8 <span class="text-xs font-normal text-slate-500">(CARRIED from round 1, not re-run)</span></span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">PASS</span>
+        </summary>
+        <p class="px-5 py-3 text-xs text-slate-600 border-t border-slate-100">Carried from round 1. Changed since: StepGates.inboxAllowed (submission read once), SegregationOfDuties.require (singletonMap instead of a one-entry HashMap, same rule), Javadoc, three added Seam 1 tests, one more SoD test, ADR 0062 text and a panel notice reword. No auth, logging or input handling changed, so the round 1 result stands.</p>
+        <table class="w-full text-sm border-t border-slate-100">
+          <thead><tr class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50"><th class="px-4 py-2 text-left">Severity</th><th class="px-4 py-2 text-left">File</th><th class="px-4 py-2 text-left">Line</th><th class="px-4 py-2 text-left">Description</th></tr></thead>
+          <tbody>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/submission/Submissions.java</td><td class="px-4 py-2">-</td><td class="px-4 py-2">L-1 (ac-1): inboxAllowed is public with no @PreAuthorize of its own; safety comes from guard.scope(Need.SUBMIT) and its single caller. Consider an ArchUnit rule or ADR note limiting callers to the dashboard package.</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/ConditionalExemptionPanel.tsx</td><td class="px-4 py-2">-</td><td class="px-4 py-2">L-2 (ac-1): the final fallback shows for any false recordVa, including non-SMO viewers if they reach the panel; confirm the wording suits them.</td></tr>
+          </tbody>
+        </table>
+        <div class="px-5 py-4 border-t border-slate-100">
+          <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wide mb-2">Manual review checklist</h3>
+          <ul class="list-disc pl-5 text-sm text-slate-700 space-y-1">
+            <li>M-1: confirm that for an inbox start of a System with no VA Submission, only the Register's assignment conflicting (submissionId null branch) is the intended SoD rule; now surfaced as allowed.start=false.</li>
+            <li>M-2: confirm the inbox endpoint's role restriction is SMO/Tech Lead and not broader (outside this diff).</li>
+            <li>M-3: confirm nothing on the server treats a missing or stale allowed key as an authorisation decision.</li>
+            <li>M-4: requestExemption deliberately excludes the files-scanning refusal; confirm the screen shows the server's problem when the control is offered then refused.</li>
+            <li>M-5: frontend guards are UX only; confirm the back end enforces access control independently (it does for the three commands touched).</li>
+            <li>M-6: confirm ADR 0062 item 6 and docs/agents/reviewer-decisions.md match the new keys.</li>
+          </ul>
+        </div>
+      </details>
+
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">react</span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">PASS</span>
+        </summary>
+        <table class="w-full text-sm border-t border-slate-100">
+          <thead><tr class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50"><th class="px-4 py-2 text-left">Severity</th><th class="px-4 py-2 text-left">File</th><th class="px-4 py-2 text-left">Line</th><th class="px-4 py-2 text-left">Description</th></tr></thead>
+          <tbody>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/ConditionalExemptionPanel.tsx</td><td class="px-4 py-2">-</td><td class="px-4 py-2">The form branch follows allowed.recordVa; a refetch that flips it to false unmounts the form and loses the draft vaDate and evidence. Intended server-driven behaviour, a note.</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/ConditionalExemptionPanel.tsx</td><td class="px-4 py-2">-</td><td class="px-4 py-2">The new final fallback notice gives no reason; neutral and acceptable, avoids client-side re-derivation of the rule.</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">frontend/src/screens/smo/SmoInboxScreen.tsx</td><td class="px-4 py-2">-</td><td class="px-4 py-2">RowAction returns null when allowed.start is false, so the Actions cell can be empty; fine, no accessibility concern.</td></tr>
+          </tbody>
+        </table>
+      </details>
+
+      <details class="rounded-lg border border-slate-200 bg-white shadow-sm">
+        <summary class="flex items-center justify-between px-5 py-4 cursor-pointer select-none">
+          <span class="font-medium">springboot</span>
+          <span class="text-xs font-semibold uppercase tracking-wider px-3 py-1 rounded-full bg-emerald-100 text-emerald-800">PASS</span>
+        </summary>
+        <table class="w-full text-sm border-t border-slate-100">
+          <thead><tr class="text-xs uppercase tracking-wider text-slate-500 bg-slate-50"><th class="px-4 py-2 text-left">Severity</th><th class="px-4 py-2 text-left">File</th><th class="px-4 py-2 text-left">Line</th><th class="px-4 py-2 text-left">Description</th></tr></thead>
+          <tbody>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/dashboard/SmoInbox.java</td><td class="px-4 py-2">-</td><td class="px-4 py-2">core: new dashboard to submission dependency edge; keep it one-way (ArchUnit passes).</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/main/java/sg/annualva/dashboard/SmoInbox.java</td><td class="px-4 py-2">-</td><td class="px-4 py-2">data: allowed.get(id) relies on the caller's set; requireNonNull or getOrDefault would fail loudly on misuse.</td></tr>
+            <tr class="border-t border-slate-100"><td class="px-4 py-2 text-slate-500">Low</td><td class="px-4 py-2 font-mono text-xs">backend/src/test/java/sg/annualva/ingestion/InboxAllowedTest.java</td><td class="px-4 py-2">-</td><td class="px-4 py-2">test: 290 lines with several state-pair assertions per method; splitting the largest would localise failures.</td></tr>
+          </tbody>
+        </table>
+        <p class="px-5 py-3 text-xs text-slate-500">Skills run: core PASS, web PASS, data PASS, batch PASS (not applicable), security PASS, logging PASS, test PASS.</p>
+      </details>
+    </main>
+  </body>
+</html>
