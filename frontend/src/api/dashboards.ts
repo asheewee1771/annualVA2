@@ -139,6 +139,15 @@ export interface QuarterBoard {
 /** Where a Quarter stands today: run by the manual process, over, running, or still to come. */
 export type QuarterPhase = "HANDLED_OUTSIDE_APP" | "CLOSED" | "CURRENT" | "UPCOMING";
 
+/**
+ * What a VA POC may do with a Quarter (ADR 0062), by the rule the command refuses by: the screen offers a choice only
+ * when its key is true.
+ */
+interface QuarterAllowed {
+  /** A management summary may be made for it: the Quarter is not Handled outside the app. */
+  managementSummary: boolean;
+}
+
 /** One Quarter of the Cycle matrix's strip. Withdrawn is never counted; a Quarter Handled outside the app counts nothing. */
 export interface QuarterStrip {
   quarter: number;
@@ -150,6 +159,7 @@ export interface QuarterStrip {
   total: number;
   /** How many of the Endorsed were endorsed after the Quarter's last day. */
   endorsedLate: number;
+  allowed: QuarterAllowed;
 }
 
 /** One milestone of a System: submitted, reviewed (passed to endorsement) or endorsed. */
