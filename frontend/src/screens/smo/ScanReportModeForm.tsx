@@ -7,6 +7,7 @@ import {
 } from "../../api/scanReports.ts";
 import { ClassifiedField } from "../../components/ClassifiedField.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { useRefusalShown } from "../../components/RefusalNotice.tsx";
 import type { Refusal } from "../../hooks/useRefusal.ts";
 import { REVIEW_LABELS } from "../shared/findingStatuses.ts";
 import type { ScanReport } from "../shared/scanReports.ts";
@@ -67,6 +68,7 @@ export function ScanReportModeForm({
   const [justification, setJustification] = useState(current.justification ?? "");
   const [busy, setBusy] = useState(false);
   const { problem, clear, refuse } = refusal;
+  useRefusalShown(refusal);
   const modeId = `mode-${report.type}`;
   const justificationId = `justification-${report.type}`;
   const unchanged = mode === current.mode && justification === (current.justification ?? "");

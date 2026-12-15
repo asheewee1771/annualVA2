@@ -9,6 +9,7 @@ import {
 } from "../../api/reportFiles.ts";
 import { ClassifiedField } from "../../components/ClassifiedField.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { useRefusalShown } from "../../components/RefusalNotice.tsx";
 import type { Refusal } from "../../hooks/useRefusal.ts";
 import { useResource } from "../../hooks/useResource.ts";
 
@@ -152,9 +153,11 @@ export function ScanDateForm({
   const load = useCallback(() => fetchReportFileMetadata(submissionId, file.id), [submissionId, file.id]);
   const metadata = useResource(load);
   const { data, error } = metadata;
+  useRefusalShown(refusal);
   return (
     <div>
       <h5>{file.name}</h5>
+      {refusal.problem ? <ErrorPanel problem={refusal.problem} /> : null}
       {error ? <ErrorPanel problem={error.problem} /> : null}
       {data ? (
         <>

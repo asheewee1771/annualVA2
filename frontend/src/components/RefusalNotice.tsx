@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { Held, Refusal } from "../hooks/useRefusal.ts";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import type { Refusal, Refusals } from "../hooks/useRefusal.ts";
 import { ErrorPanel } from "./ErrorPanel.tsx";
 
 interface Slots {
@@ -32,37 +32,41 @@ export function RefusalSlots({ children }: { children: ReactNode }) {
   return <SlotsContext.Provider value={slots}>{children}</SlotsContext.Provider>;
 }
 
-/** Says that this control shows its own problem while `active` (it is on screen and would render one). */
+/**
+ * Says that this control shows its own problem: it is on screen (`active`) and holds one. Only a control with a problem
+ * registers, so a page of rows costs nothing until one is refused, and the registry holds at most the one held key. It is
+ * a layout effect, so the notice and the control are never on screen together, or both missing, in a painted frame.
+ */
 export function useRefusalShown(refusal: Refusal, active = true): void {
   const { add, remove } = useContext(SlotsContext);
-  const { key } = refusal;
-  useEffect(() => {
-    if (!active || key === undefined) return undefined;
+  const key = active && refusal.problem ? refusal.key : undefined;
+  useLayoutEffect(() => {
+    if (key === undefined) return undefined;
     add(key);
     return () => remove(key);
-  }, [active, key, add, remove]);
+  }, [key, add, remove]);
 }
 
 /**
- * A held refusal shown away from its record, for when the control that would show it is gone (a Finding that left the
- * list, a file that was replaced): what it was about, named as text, then the server's problem. Nothing for a refusal with
- * no record of its own, or one that a control inside the same {@link RefusalSlots} is showing.
+ * The one catch-all for a held refusal: it shows whatever is held that no control inside the same {@link RefusalSlots} is
+ * showing (the control or its whole row, section or form is gone), with what it was about as text, then the server's
+ * problem, and a Dismiss since nothing else will clear a problem about a record that left. Nothing for a refusal with no
+ * record of its own, which its holder shows itself.
  */
-export function RefusalNotice({
-  held,
-  lead,
-}: {
-  held: Held | undefined;
-  /** Before the label, such as "The review of"; leave it out when the label says it all. */
-  lead?: string;
-}) {
+export function RefusalNotice({ refusals, lead }: { refusals: Refusals; lead?: string }) {
   const { shown } = useContext(SlotsContext);
+  const { held } = refusals;
   if (!held || held.key === undefined || shown.has(held.key)) return null;
   const words = [lead, held.label].filter((part) => part !== undefined).join(" ");
   return (
     <>
       {words === "" ? null : <p className="muted">{words}:</p>}
       <ErrorPanel problem={held.problem} />
+      <p>
+        <button type="button" className="button button--secondary" onClick={refusals.dismiss}>
+          Dismiss<span className="visually-hidden"> this problem</span>
+        </button>
+      </p>
     </>
   );
 }

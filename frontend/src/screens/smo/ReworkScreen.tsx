@@ -209,7 +209,7 @@ function QueueAndFinding({
           refusal={refusals.forKey(current.finding.id, current.finding.identifier)}
         />
       ) : null}
-      <RefusalNotice held={refusals.held} lead="Saving" />
+      <RefusalNotice refusals={refusals} lead="Saving" />
     </RefusalSlots>
   );
 }

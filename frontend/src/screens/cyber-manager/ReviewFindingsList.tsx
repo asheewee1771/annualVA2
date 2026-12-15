@@ -87,7 +87,7 @@ export function ReviewFindingsList({
             refusal={refusals.forKey(finding.id, finding.identifier)}
           />
         )}
-        after={<RefusalNotice held={refusals.held} lead="The review of" />}
+        after={<RefusalNotice refusals={refusals} lead="The review of" />}
       />
     </RefusalSlots>
   );

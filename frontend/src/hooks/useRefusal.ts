@@ -1,7 +1,5 @@
 import { useState } from "react";
-import { ApiError, type Problem } from "../api/problem.ts";
-
-const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
+import { ApiError, UNREACHABLE, type Problem } from "../api/problem.ts";
 
 /**
  * Whether a refusal says the state the screen was built from has moved on (ADR 0062): a 409 (the state changed), a 410
@@ -39,7 +37,7 @@ export interface Refusal {
 }
 
 /** The refusal on hold: whose it is (`key`, with a `label` to name it where the control is not), and its problem. */
-export interface Held {
+interface Held {
   key: string | undefined;
   label: string | undefined;
   problem: Problem;
@@ -73,7 +71,7 @@ export function useRefusal(reread: (key: string | undefined) => void) {
       clear,
     };
   }
-  return { ...forKey(), held, forKey };
+  return { ...forKey(), held, forKey, dismiss: () => setHeld(undefined) };
 }
 
 /** What {@link useRefusal} returns, for a component that hands the held refusal on to the records of a list. */

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { enterManualFinding, MANUAL_LIMITS, type Severity } from "../../api/findings.ts";
 import { ClassifiedField } from "../../components/ClassifiedField.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { useRefusalShown } from "../../components/RefusalNotice.tsx";
 import type { Refusal } from "../../hooks/useRefusal.ts";
 import { SEVERITY_LABELS } from "../shared/findingStatuses.ts";
 import type { ScanReport } from "../shared/scanReports.ts";
@@ -117,6 +118,7 @@ export function ManualFindingEntry({
   onEntered: () => void;
   refusal: Refusal;
 }) {
+  useRefusalShown(refusal);
   if (enterFindings) return <ManualFindingForm {...form} refusal={refusal} />;
   return refusal.problem ? <ErrorPanel problem={refusal.problem} /> : null;
 }

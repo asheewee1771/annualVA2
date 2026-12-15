@@ -9,7 +9,7 @@ import {
   type Readiness,
 } from "../../api/findings.ts";
 import type { Page } from "../../api/page.ts";
-import { ApiError, type Problem } from "../../api/problem.ts";
+import { ApiError, UNREACHABLE, type Problem } from "../../api/problem.ts";
 import type { ReportFile } from "../../api/reportFiles.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
 import { FilterChips, type Chip } from "../../components/FilterChips.tsx";
@@ -24,8 +24,6 @@ import { FindingsTable } from "./FindingsTable.tsx";
 import { SCAN_REPORTS } from "../shared/scanReports.ts";
 
 const PAGE_SIZE = 100;
-
-const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
 
 /** The key under which this section holds the bulk bar's refusal. */
 const BULK_KEY = "bulk";
@@ -389,7 +387,7 @@ export function FindingsSection({
             heading.current?.focus();
           }}
         />
-        <RefusalNotice held={refusals.held} />
+        <RefusalNotice refusals={refusals} />
         {selection.selected.size > 0 ? (
           <Editable>
             <BulkBar

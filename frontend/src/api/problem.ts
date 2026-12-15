@@ -32,6 +32,9 @@ export interface Reason {
   files: ReasonFile[];
 }
 
+/** The problem for a call that got no answer. */
+export const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
+
 export class ApiError extends Error {
   readonly problem: Problem;
 
