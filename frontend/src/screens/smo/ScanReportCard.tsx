@@ -1,63 +1,24 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { ApiError, type Problem } from "../../api/problem.ts";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import type { Problem } from "../../api/problem.ts";
 import {
-  deleteReportFile,
   EVIDENCE_UPLOAD_LIMITS,
-  fetchReportFileContent,
   REPORT_UPLOAD_LIMITS,
   replaceReportFile,
   uploadReportFile,
   type FileKind,
-  type PipelineStatus,
   type ReportFile,
 } from "../../api/reportFiles.ts";
 import type { ScanReportMode } from "../../api/scanReports.ts";
 import { ClassifiedField } from "../../components/ClassifiedField.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
-import { useKeyedRefusal, useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
-import { saveFile } from "../shared/saveFile.ts";
-import { ConfirmDelete } from "./ConfirmDelete.tsx";
+import { RefusalNotice, RefusalSlots, useRefusalShown } from "../../components/RefusalNotice.tsx";
+import { useRefusal, type Refusal, type Refusals } from "../../hooks/useRefusal.ts";
+import { FileList, megabytes, type RefusalFor } from "./ReportFileList.tsx";
 import { Editable } from "./Editable.tsx";
-import { ManualFindingForm } from "./ManualFindingForm.tsx";
-import { ScanDateForm } from "./ScanDateForm.tsx";
+import { ManualFindingEntry } from "./ManualFindingForm.tsx";
+import { ScanDates, showsScanDate } from "./ScanDates.tsx";
 import { ScanReportModeForm } from "./ScanReportModeForm.tsx";
 import type { ScanReport } from "../shared/scanReports.ts";
-
-const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
-
-/** What a file's status means to the person, in the order the stages run. */
-const STATUS_LABELS: Readonly<Record<PipelineStatus, string>> = {
-  QUARANTINED: "Received, waiting for the malware scan",
-  SCAN_SUBMITTED: "Being scanned for malware",
-  SCAN_CLEAN: "Scanned clean, checking the file",
-  TYPE_OK: "Type accepted, checking the structure",
-  SCHEMA_OK: "Accepted",
-  PARSED: "Accepted, findings read",
-  READY: "Accepted as supporting evidence",
-  REJECTED_MALWARE: "Rejected",
-  REJECTED_SANITIZED: "Rejected: modified during scanning",
-  REJECTED_SCAN_TIMEOUT: "Rejected",
-  REJECTED_TYPE: "Rejected",
-  REJECTED_TOO_LARGE: "Rejected",
-  REJECTED_TOO_MANY_FINDINGS: "Rejected: too many findings",
-  REJECTED_UNREADABLE: "Rejected",
-  REJECTED_SCHEMA: "Rejected",
-  REJECTED_HASH_MISMATCH: "Rejected",
-  REJECTED_ENCRYPTED: "Rejected: password protected",
-  REJECTED_FUTURE_DATED: "Rejected: dated in the future",
-};
-
-function isRejected(file: ReportFile): boolean {
-  return file.status.startsWith("REJECTED_");
-}
-
-function problemOf(failure: unknown): Problem {
-  return failure instanceof ApiError ? failure.problem : UNREACHABLE;
-}
-
-function megabytes(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 function refusal(title: string, detail: string): Problem {
   return { type: "about:blank", title, status: 400, detail };
@@ -113,7 +74,7 @@ function ReplaceForm({
   classification,
   onClose,
   onReplaced,
-  onProblem,
+  refusal: held,
 }: {
   submissionId: string;
   report: ScanReport;
@@ -121,13 +82,14 @@ function ReplaceForm({
   classification: string;
   onClose: () => void;
   onReplaced: () => void;
-  onProblem: (problem: Problem | undefined) => void;
+  refusal: Refusal;
 }) {
   const [chosen, setChosen] = useState<File | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const inputId = `replace-${file.id}`;
   const limits = REPORT_UPLOAD_LIMITS[report.type];
+  useRefusalShown(held);
 
   useEffect(() => {
     input.current?.focus();
@@ -136,7 +98,7 @@ function ReplaceForm({
   function choose(event: ChangeEvent<HTMLInputElement>) {
     const next = event.target.files?.[0];
     const refused = next ? refusalFor(report, "MACHINE_READABLE", next) : undefined;
-    onProblem(refused);
+    held.show(refused);
     setChosen(refused ? undefined : next);
   }
 
@@ -144,15 +106,17 @@ function ReplaceForm({
     event.preventDefault();
     if (!chosen) return;
     setBusy(true);
-    onProblem(undefined);
+    held.clear();
+    let reread = false;
     try {
       await replaceReportFile(submissionId, file.id, chosen);
       onClose();
     } catch (failure) {
-      onProblem(problemOf(failure));
+      reread = held.refuse(failure);
     } finally {
       setBusy(false);
-      onReplaced();
+      // A refusal that says the state moved has read the files again; any other outcome is read here.
+      if (!reread) onReplaced();
     }
   }
 
@@ -170,6 +134,7 @@ function ReplaceForm({
       >
         <input ref={input} id={inputId} type="file" accept={limits.extensions.join(",")} onChange={choose} />
       </ClassifiedField>
+      {held.problem ? <ErrorPanel problem={held.problem} /> : null}
       <p>
         <button type="submit" className="button" disabled={!chosen || busy}>
           {busy ? "Uploading…" : "Replace"}
@@ -182,137 +147,20 @@ function ReplaceForm({
   );
 }
 
-/** A replaced file says so, and says when its content has been disposed of (its record is kept, ticket 49). */
-function ReplacedFlags({ file }: { file: ReportFile }) {
-  if (file.supersededBy === null) return null;
-  return (
-    <>
-      {" "}
-      <span className="flag">
-        {file.supersededByLiveRescan ? "Replaced by a rescan" : "Replaced by a rescan that was deleted"}
-      </span>
-      {file.contentDisposedAt === null ? null : (
-        <>
-          {" "}
-          <span className="flag">Content disposed of</span>
-        </>
-      )}
-    </>
-  );
-}
-
-/**
- * The controls that change a file, each offered only when the server's Allowed Action for it is true (ADR 0062): Replace
- * with a rescan (`allowed.replace`) and Delete for one uploaded by mistake (`allowed.delete`, ticket 60); nothing when
- * neither is. The keys include the VA Submission's own answer, so none is offered once it is submitted. The command
- * still decides, and a refusal shows the server's problem.
- */
-function FileChanges({
-  submissionId,
-  file,
-  onReplace,
-  onDeleted,
-  onProblem,
-}: {
-  submissionId: string;
-  file: ReportFile;
-  onReplace: (file: ReportFile) => void;
-  onDeleted: (deleted: boolean) => void;
-  onProblem: (problem: Problem | undefined) => void;
-}) {
-  if (!file.allowed.replace && !file.allowed.delete) return null;
-
-  async function remove(): Promise<boolean> {
-    onProblem(undefined);
-    let deleted = false;
-    try {
-      await deleteReportFile(submissionId, file.id);
-      deleted = true;
-    } catch (failure) {
-      onProblem(problemOf(failure));
-    }
-    onDeleted(deleted);
-    return deleted;
+/** The label of the file input and what it accepts, for supporting evidence or a Scan Report's own files. */
+function uploadWords(report: ScanReport, evidence: boolean): { label: string; accept: string } {
+  const limits = REPORT_UPLOAD_LIMITS[report.type];
+  if (evidence) {
+    const each = EVIDENCE_UPLOAD_LIMITS;
+    return {
+      label: `Attach evidence (${each.map((one) => `${one.label} up to ${megabytes(one.maxBytes)}`).join(", ")})`,
+      accept: each.flatMap((one) => [...one.extensions, one.mimeType]).join(","),
+    };
   }
-
-  return (
-    <>
-      {" "}
-      {file.allowed.replace ? (
-        <button type="button" className="button button--secondary" onClick={() => onReplace(file)}>
-          Replace<span className="visually-hidden"> {file.name}</span>
-        </button>
-      ) : null}
-      {file.allowed.delete ? (
-        <ConfirmDelete
-          name={file.name}
-          what="file"
-          consequence="Delete this file? A Finding no other file reports is removed if it never had a status; one that had a status stays and is proposed Remediated."
-          onDelete={remove}
-        />
-      ) : null}
-    </>
-  );
-}
-
-/**
- * One file with its pipeline status and, when it was rejected, the server's plain message; a rescan names the file it
- * replaces and a replaced file says so. Download, Replace and Delete are offered from the file's Allowed Actions.
- */
-function FileRow({
-  submissionId,
-  report,
-  file,
-  files,
-  onReplace,
-  onDeleted,
-  onProblem,
-}: {
-  submissionId: string;
-  report: ScanReport;
-  file: ReportFile;
-  files: readonly ReportFile[];
-  onReplace: (file: ReportFile) => void;
-  /** The deletion was answered: whether the file was deleted. The files are read again either way. */
-  onDeleted: (deleted: boolean) => void;
-  onProblem: (problem: Problem | undefined) => void;
-}) {
-  const replaced = file.replacesId === null ? undefined : files.find((other) => other.id === file.replacesId);
-  async function save() {
-    try {
-      saveFile(await fetchReportFileContent(submissionId, file));
-    } catch (failure) {
-      onProblem(problemOf(failure));
-    }
-  }
-
-  return (
-    <li>
-      <strong>{file.name}</strong> <span className="muted">({megabytes(file.sizeBytes)})</span>{" "}
-      <span className={isRejected(file) ? "flag flag--danger" : "flag"}>{STATUS_LABELS[file.status]}</span>
-      <ReplacedFlags file={file} />
-      {file.allowed.download ? (
-        <>
-          {" "}
-          <button type="button" className="button button--secondary" onClick={() => void save()}>
-            Download<span className="visually-hidden"> {file.name}</span>
-          </button>
-        </>
-      ) : null}
-      <FileChanges
-        submissionId={submissionId}
-        file={file}
-        onReplace={onReplace}
-        onDeleted={onDeleted}
-        onProblem={onProblem}
-      />
-      {replaced ? <p className="muted">Rescan of {replaced.name}</p> : null}
-      {file.message ? <p>{file.message}</p> : null}
-      {file.status === "REJECTED_TOO_LARGE" && file.kind === "MACHINE_READABLE" && report.tooLargeHint ? (
-        <p>{report.tooLargeHint}</p>
-      ) : null}
-    </li>
-  );
+  return {
+    label: `Add files (${limits.extensions.join(", ")}, up to ${megabytes(limits.maxBytes)} each)`,
+    accept: limits.extensions.join(","),
+  };
 }
 
 /**
@@ -325,40 +173,36 @@ function UploadForm({
   kind,
   classification,
   onUploaded,
-  onProblem,
+  refusal,
 }: {
   submissionId: string;
   report: ScanReport;
   kind: FileKind;
   classification: string;
   onUploaded: () => void;
-  onProblem: (problem: Problem | undefined) => void;
+  refusal: Refusal;
 }) {
   const [chosen, setChosen] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const inputId = `files-${report.type}-${kind}`;
-  const limits = REPORT_UPLOAD_LIMITS[report.type];
   const evidence = kind === "EVIDENCE";
-  const label = evidence
-    ? `Attach evidence (${EVIDENCE_UPLOAD_LIMITS.map((each) => `${each.label} up to ${megabytes(each.maxBytes)}`).join(", ")})`
-    : `Add files (${limits.extensions.join(", ")}, up to ${megabytes(limits.maxBytes)} each)`;
-  const accept = (
-    evidence ? EVIDENCE_UPLOAD_LIMITS.flatMap((each) => [...each.extensions, each.mimeType]) : limits.extensions
-  ).join(",");
+  const { label, accept } = uploadWords(report, evidence);
+  useRefusalShown(refusal);
 
   function choose(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     const refused = files.map((file) => refusalFor(report, kind, file)).find((problem) => problem !== undefined);
-    onProblem(refused);
+    refusal.show(refused);
     setChosen(refused ? [] : files);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    onProblem(undefined);
+    refusal.clear();
     const remaining = [...chosen];
+    let reread = false;
     try {
       for (let next = remaining[0]; next !== undefined; next = remaining[0]) {
         await uploadReportFile(submissionId, report.type, kind, next);
@@ -366,11 +210,13 @@ function UploadForm({
       }
       form.current?.reset();
     } catch (failure) {
-      onProblem(problemOf(failure));
+      reread = refusal.refuse(failure);
     } finally {
       setChosen(remaining);
       setBusy(false);
-      onUploaded();
+      // Some files may have been sent before the one that failed. A refusal that says the state moved has read the files
+      // again; any other outcome is read here.
+      if (!reread) onUploaded();
     }
   }
 
@@ -379,6 +225,7 @@ function UploadForm({
       <ClassifiedField label={label} classification={classification} id={inputId}>
         <input id={inputId} type="file" multiple accept={accept} onChange={choose} />
       </ClassifiedField>
+      {refusal.problem ? <ErrorPanel problem={refusal.problem} /> : null}
       {chosen.length > 0 ? (
         <p className="muted">
           {chosen.length} file{chosen.length === 1 ? "" : "s"} still to upload.
@@ -393,114 +240,28 @@ function UploadForm({
   );
 }
 
-/**
- * A file whose scan date and target the section shows: its findings were read and no rescan has replaced it. This only
- * chooses what is displayed, from the status label and the fact {@link ReplacedFlags} shows; it offers nothing.
- */
-function showsScanDate(file: ReportFile): boolean {
-  return file.status === "PARSED" && file.supersededBy === null;
-}
-
-/**
- * The scan date and target of each report file the section shows. Whether one can be confirmed or corrected is the
- * server's `allowed.confirm` (ADR 0062), read by each {@link ScanDateForm}: once the VA Submission is submitted a file
- * shows what was confirmed and no form.
- */
-function ScanDates({
-  submissionId,
-  files,
-  classification,
-  refusalFor,
-  onConfirmed,
-}: {
-  submissionId: string;
-  files: readonly ReportFile[];
-  classification: string;
-  /** The held refusal of one file: its problem marks only that file's inputs. */
-  refusalFor: (fileId: string) => Refusal;
-  onConfirmed: () => void;
-}) {
-  if (files.length === 0) return null;
-  // The sentence asks for a confirmation only while the server offers one (`allowed.confirm`).
-  const confirmable = files.some((file) => file.allowed.confirm);
+/** What supporting evidence is, and the caution about HTML. */
+function EvidenceNote() {
   return (
-    <>
-      <h4>Scan dates and targets</h4>
-      <p className="muted">
-        {confirmable
-          ? "Confirm when each scan was made and what it scanned, or correct what the file says. A file more than 90 days old cannot be submitted, and a changed target is marked for the Cyber Manager."
-          : "When each scan was made and what it scanned, as the file says and as it was confirmed."}
-      </p>
-      {files.map((file) => (
-        <ScanDateForm
-          key={file.id}
-          submissionId={submissionId}
-          file={file}
-          classification={classification}
-          refusal={refusalFor(file.id)}
-          onConfirmed={onConfirmed}
-        />
-      ))}
-    </>
+    <p className="muted">
+      PDF or HTML reports for people to read. They are scanned for malware but never read for findings, and an HTML file
+      is never shown here: it downloads as a file, so open it only if you trust it.
+    </p>
   );
 }
 
-/** What a refused Confirm said, with the name of the file it was about, where its form was. */
-function ConfirmRefused({
-  files,
-  problem,
-  fileId,
-}: {
-  files: readonly ReportFile[];
-  problem: Problem | undefined;
-  fileId: string | undefined;
-}) {
-  if (!problem) return null;
-  return (
-    <>
-      <p className="muted">The scan date and target of {files.find((file) => file.id === fileId)?.name ?? "a file"}:</p>
-      <ErrorPanel problem={problem} />
-    </>
-  );
-}
-
-/** The files of one kind, each with its status, or a line saying there are none yet. */
-function FileList({
-  submissionId,
-  report,
+/** The upload form: supporting evidence goes in every mode while the VA Submission may be changed; report files only where the Scan Report takes them. */
+function UploadSlot({
   evidence,
-  files,
-  onReplace,
-  onDeleted,
-  onProblem,
+  uploadReportFiles,
+  children,
 }: {
-  submissionId: string;
-  report: ScanReport;
   evidence: boolean;
-  files: readonly ReportFile[];
-  onReplace: (file: ReportFile) => void;
-  onDeleted: (deleted: boolean) => void;
-  onProblem: (problem: Problem | undefined) => void;
+  uploadReportFiles: boolean;
+  children: ReactNode;
 }) {
-  if (files.length === 0) {
-    return <p>{evidence ? "No supporting evidence attached yet." : "No files uploaded yet."}</p>;
-  }
-  return (
-    <ul className="plain-list" aria-live="polite">
-      {files.map((file) => (
-        <FileRow
-          key={file.id}
-          submissionId={submissionId}
-          report={report}
-          file={file}
-          files={files}
-          onReplace={onReplace}
-          onDeleted={onDeleted}
-          onProblem={onProblem}
-        />
-      ))}
-    </ul>
-  );
+  if (evidence) return <Editable>{children}</Editable>;
+  return uploadReportFiles ? children : null;
 }
 
 /**
@@ -516,8 +277,10 @@ function FileSection({
   files,
   uploadReportFiles,
   classification,
+  refusals,
   onChanged,
   onScanDateConfirmed,
+  onConfirmRefused,
 }: {
   submissionId: string;
   report: ScanReport;
@@ -525,14 +288,17 @@ function FileSection({
   files: readonly ReportFile[];
   uploadReportFiles: boolean;
   classification: string;
+  /** Held by the Scan Report's card, which stays mounted when a read again drops this section. */
+  refusals: Refusals;
   onChanged: () => void;
   onScanDateConfirmed: () => void;
+  onConfirmRefused: () => void;
 }) {
-  // The problem of a refused action on a file, kept here and not in the control, since the files read again after a
-  // refusal that says the state moved can turn a key false and take the control away (ticket 75).
-  const { problem, setProblem } = useRefusal(onChanged);
-  // A refused Confirm is kept with the file it came from, which can also leave the list after a rescan.
-  const confirmRefusal = useKeyedRefusal(onChanged);
+  // Held by the card, not here: a read after a refusal can drop this section (tickets 75 and 76). The actions on a file are
+  // held per file and action, the upload per kind. A refused Confirm reads the files and the VA Submission (not the Scan
+  // Reports, an audit entry each read); the others read the files and modes.
+  const refusalFor: RefusalFor = (file, action) =>
+    refusals.forKey(`file-${file.id}:${action}`, `The ${action} of ${file.name}`, onChanged);
   const [replacingId, setReplacingId] = useState<string | undefined>(undefined);
   // When the Replace form closes (sent or cancelled), the focus goes back to the files, whose list it was opened from.
   const heading = useRef<HTMLHeadingElement>(null);
@@ -546,7 +312,7 @@ function FileSection({
       kind={kind}
       classification={classification}
       onUploaded={onChanged}
-      onProblem={setProblem}
+      refusal={refusals.forKey(`files-${kind}`, `The upload of ${evidence ? "evidence" : "report files"}`, onChanged)}
     />
   );
   return (
@@ -554,26 +320,22 @@ function FileSection({
       <h4 ref={heading} tabIndex={-1}>
         {evidence ? "Supporting evidence" : "Report files"}
       </h4>
-      {evidence ? (
-        <p className="muted">
-          PDF or HTML reports for people to read. They are scanned for malware but never read for findings, and an HTML
-          file is never shown here: it downloads as a file, so open it only if you trust it.
-        </p>
-      ) : null}
+      {evidence ? <EvidenceNote /> : null}
       <FileList
         submissionId={submissionId}
         report={report}
         evidence={evidence}
         files={files}
         onReplace={(file) => setReplacingId(file.id)}
-        onDeleted={(deleted) => {
+        onDeleted={() => {
           // A deleted file's row and its buttons go: the focus goes back to the files' heading. A refused deletion keeps
           // the row and the problem shows beside it; its Delete button takes the focus back while the file's
-          // `allowed.delete` stays true (the files are read again, and a key that turned false takes the button away).
-          if (deleted) heading.current?.focus();
+          // `allowed.delete` stays true (a refusal that says the state moved reads the files again, and a key that turned
+          // false takes the button away).
+          heading.current?.focus();
           onChanged();
         }}
-        onProblem={setProblem}
+        refusalFor={refusalFor}
       />
       {replacing ? (
         <ReplaceForm
@@ -587,19 +349,21 @@ function FileSection({
             heading.current?.focus();
           }}
           onReplaced={onChanged}
-          onProblem={setProblem}
+          refusal={refusalFor(replacing, "replace")}
         />
       ) : null}
-      {problem ? <ErrorPanel problem={problem} /> : null}
       <ScanDates
         submissionId={submissionId}
         files={files.filter(showsScanDate)}
         classification={classification}
-        refusalFor={confirmRefusal.forKey}
+        refusalFor={(file) =>
+          refusals.forKey(`confirm-${file.id}`, `The scan date and target of ${file.name}`, onConfirmRefused)
+        }
         onConfirmed={onScanDateConfirmed}
       />
-      <ConfirmRefused files={files} problem={confirmRefusal.problem} fileId={confirmRefusal.key} />
-      {evidence ? <Editable>{uploadForm}</Editable> : uploadReportFiles ? uploadForm : null}
+      <UploadSlot evidence={evidence} uploadReportFiles={uploadReportFiles}>
+        {uploadForm}
+      </UploadSlot>
     </>
   );
 }
@@ -623,6 +387,7 @@ export function ScanReportCard({
   onModeChanged,
   onFindingEntered,
   onScanDateConfirmed,
+  onConfirmRefused,
 }: {
   submissionId: string;
   report: ScanReport;
@@ -635,50 +400,60 @@ export function ScanReportCard({
   onFindingEntered: () => void;
   /** A scan date and target were confirmed: the age of the files is asked for again. */
   onScanDateConfirmed: () => void;
+  /** A scan date and target were refused: the files and the VA Submission, whose answer their keys include, are read again. */
+  onConfirmRefused: () => void;
 }) {
   // The report files are listed while there are some or the Scan Report takes them; the evidence section is always there.
   const uploadReportFiles = mode?.allowed.uploadReportFiles ?? false;
+  // Every refusal of the card is held here, which stays mounted when a read takes a form or a section away or remakes it.
+  const refusals = useRefusal(onModeChanged);
   const kinds: readonly FileKind[] =
     uploadReportFiles || files.some((file) => file.kind === "MACHINE_READABLE")
       ? ["MACHINE_READABLE", "EVIDENCE"]
       : ["EVIDENCE"];
   return (
     <section className="card" aria-labelledby={`report-${report.type}`}>
-      <h3 id={`report-${report.type}`}>{report.title}</h3>
-      <p className="muted">{report.note}</p>
-      {mode ? (
-        <Editable>
-          <ScanReportModeForm
-            key={`${mode.mode}|${mode.justification ?? ""}|${mode.allowedModes.join(",")}|${mode.allowed.changeMode}`}
-            submissionId={submissionId}
-            report={report}
-            current={mode}
-            classification={classification}
-            onChanged={onModeChanged}
-          />
-        </Editable>
-      ) : null}
-      {mode?.allowed.enterFindings ? (
-        <ManualFindingForm
+      <RefusalSlots>
+        <h3 id={`report-${report.type}`}>{report.title}</h3>
+        <p className="muted">{report.note}</p>
+        {mode ? (
+          <Editable>
+            <ScanReportModeForm
+              key={`${mode.mode}|${mode.justification ?? ""}|${mode.allowedModes.join(",")}|${mode.allowed.changeMode}`}
+              submissionId={submissionId}
+              report={report}
+              current={mode}
+              classification={classification}
+              onChanged={onModeChanged}
+              refusal={refusals.forKey("mode", `How ${report.title} is provided`)}
+            />
+          </Editable>
+        ) : null}
+        <ManualFindingEntry
+          enterFindings={mode?.allowed.enterFindings ?? false}
           submissionId={submissionId}
           report={report}
           classification={classification}
           onEntered={onFindingEntered}
+          refusal={refusals.forKey("manual", `The Finding entered by hand for ${report.title}`)}
         />
-      ) : null}
-      {kinds.map((kind) => (
-        <FileSection
-          key={kind}
-          submissionId={submissionId}
-          report={report}
-          kind={kind}
-          files={files.filter((file) => file.kind === kind)}
-          uploadReportFiles={uploadReportFiles}
-          classification={classification}
-          onChanged={onChanged}
-          onScanDateConfirmed={onScanDateConfirmed}
-        />
-      ))}
+        {kinds.map((kind) => (
+          <FileSection
+            key={kind}
+            submissionId={submissionId}
+            report={report}
+            kind={kind}
+            files={files.filter((file) => file.kind === kind)}
+            uploadReportFiles={uploadReportFiles}
+            classification={classification}
+            onChanged={onChanged}
+            onScanDateConfirmed={onScanDateConfirmed}
+            refusals={refusals}
+            onConfirmRefused={onConfirmRefused}
+          />
+        ))}
+        <RefusalNotice refusals={refusals} />
+      </RefusalSlots>
     </section>
   );
 }

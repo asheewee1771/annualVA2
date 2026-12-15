@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { fetchFindings, MAX_COMMENT_LENGTH } from "../../api/findings.ts";
-import { ApiError, type Problem } from "../../api/problem.ts";
+import type { Problem } from "../../api/problem.ts";
 import { fetchScanReportModes } from "../../api/scanReports.ts";
 import { takeRestoredDraft } from "../../api/stepUp.ts";
 import { endorseSubmission, fetchSubmission, returnForRework, type Submission } from "../../api/submissions.ts";
 import { AppLink } from "../../app/AppLink.tsx";
 import { ClassifiedField } from "../../components/ClassifiedField.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
 import { useResource } from "../../hooks/useResource.ts";
 import { FindingReview } from "../shared/FindingCells.tsx";
 import { FINDINGS_PAGE_SIZE, FindingsList } from "../shared/FindingsList.tsx";
@@ -14,8 +15,6 @@ import { NotAllowedNow } from "../shared/NotAllowedNow.tsx";
 import { NotApplicableSection } from "../shared/NotApplicableSection.tsx";
 import { STATE_LABELS } from "../shared/systemStates.ts";
 import { endorsedSubmissionOf, VA_POC_PATH } from "./paths.ts";
-
-const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
 
 /** The step-up intent of a VA POC's return: the server's fixed code, under which a typed comment is kept. */
 const RETURN_INTENT = "submission-return";
@@ -54,24 +53,22 @@ interface Mover {
 /**
  * Runs the VA POC's moves one at a time. Both need a sign-in from the last five minutes: without one the app explains
  * the fresh sign-in and brings the VA POC back here to press it again. The server decides every refusal (segregation of
- * duties included); the screen shows its problem, which outlives the panels, and after a move or a 409 reads the VA
+ * duties included); the screen shows its problem, which outlives the panels, and after a move, or a refusal that says the state moved, reads the VA
  * Submission again. After a move the buttons stay disabled until the screen has read the new state, which removes the
  * panels; after a refusal they are enabled again.
  */
-function useMove(onMoved: () => void, onProblem: (problem: Problem | undefined) => void): Mover {
+function useMove(onMoved: () => void, refusal: Refusal): Mover {
   const [busy, setBusy] = useState(false);
 
   async function run(send: () => Promise<Submission>) {
     setBusy(true);
-    onProblem(undefined);
+    refusal.clear();
     try {
       await send();
       onMoved();
     } catch (failure) {
-      const refused = failure instanceof ApiError ? failure.problem : UNREACHABLE;
-      onProblem(refused);
+      refusal.refuse(failure);
       setBusy(false);
-      if (refused.status === 409) onMoved();
     }
   }
 
@@ -235,7 +232,6 @@ function VaPocMoves({
  */
 export function EndorseScreen({ submissionId, classification }: { submissionId: string; classification: string }) {
   const [refreshKey, setRefreshKey] = useState(0);
-  const [problem, setProblem] = useState<Problem | undefined>(undefined);
   const loadSubmission = useCallback(() => fetchSubmission(submissionId), [submissionId]);
   const loadReports = useCallback(() => fetchScanReportModes(submissionId), [submissionId]);
   const loadFindings = useCallback(
@@ -245,7 +241,9 @@ export function EndorseScreen({ submissionId, classification }: { submissionId: 
   const submission = useResource(loadSubmission, refreshKey);
   const reports = useResource(loadReports, refreshKey);
   const moved = useCallback(() => setRefreshKey((n) => n + 1), []);
-  const mover = useMove(moved, setProblem);
+  const refusal = useRefusal(moved);
+  const { problem } = refusal;
+  const mover = useMove(moved, refusal);
 
   return (
     <div className="card">

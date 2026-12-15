@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { proposeStatus, type Proposal, type ReworkItem } from "../../api/findings.ts";
-import { ApiError, type Problem } from "../../api/problem.ts";
+import type { Problem } from "../../api/problem.ts";
 import type { ReportFile } from "../../api/reportFiles.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import type { Refusal } from "../../hooks/useRefusal.ts";
+import { useRefusalShown } from "../../components/RefusalNotice.tsx";
 import {
   inputFor,
   proposalDetail,
@@ -16,8 +18,6 @@ import {
 import { reportTitle } from "../shared/scanReports.ts";
 import { ProposalFieldInput } from "./ProposalFieldInput.tsx";
 import { WHEN } from "./SubmissionSummary.tsx";
-
-const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
 
 type Values = Partial<Record<FieldName, string>>;
 
@@ -217,7 +217,8 @@ function StatusFields({
  * One Finding of the rework queue (stories 60, 61 and 62): what it is, the Cyber Manager's Dispute as text, what is
  * proposed now, and the four statuses as buttons bound to keys 1 to 4. Picking the status already proposed starts from
  * what was written, so a Dispute is answered by changing only what it asked about. Save (or Enter) proposes it and the
- * queue moves on; the server checks every field again and names the one it refuses.
+ * queue moves on; the server checks every field again and names the one it refuses. A refusal is held by the caller
+ * ({@link Refusal}), which stays mounted when the queue read after it takes this Finding away.
  */
 export function ReworkFinding({
   item,
@@ -225,40 +226,44 @@ export function ReworkFinding({
   classification,
   editable,
   onSaved,
+  refusal,
 }: {
   item: ReworkItem;
   memos: readonly ReportFile[];
   classification: string;
   editable: boolean;
   onSaved: () => void;
+  refusal: Refusal;
 }) {
   const { finding } = item;
   const [chosen, setChosen] = useState<StatusSpec | undefined>(undefined);
   const [values, setValues] = useState<Values>({});
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | undefined>(undefined);
+  const { problem, clear, refuse } = refusal;
   // Once saved, the Finding has left the queue: nothing more is picked or saved for it while the next one loads.
   const [saved, setSaved] = useState(false);
   const open = editable && !saved;
+  // The problem sits in the status fields, which show only while the form is open and a status is chosen.
+  useRefusalShown(refusal, open && chosen !== undefined);
 
   function pick(index: number) {
     const spec = STATUSES[index];
     if (!spec || busy || spec.value === chosen?.value) return;
     setChosen(spec);
     setValues(valuesOf(spec, finding.currentProposal));
-    setProblem(undefined);
+    clear();
   }
 
   async function save() {
     if (!chosen || busy) return;
     setBusy(true);
-    setProblem(undefined);
+    clear();
     try {
       await proposeStatus(finding.id, inputFor(chosen, values));
       setSaved(true);
       onSaved();
     } catch (failure) {
-      setProblem(failure instanceof ApiError ? failure.problem : UNREACHABLE);
+      refuse(failure);
     } finally {
       setBusy(false);
     }

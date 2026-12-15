@@ -4,7 +4,8 @@ import { fetchSubmission, type Submission } from "../../api/submissions.ts";
 import { AppLink } from "../../app/AppLink.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
 import { FilterChips, type Chip } from "../../components/FilterChips.tsx";
-import { useRefusal } from "../../hooks/useRefusal.ts";
+import { RefusalNotice, RefusalSlots, useRefusalShown } from "../../components/RefusalNotice.tsx";
+import { useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
 import { useResource, type Resource } from "../../hooks/useResource.ts";
 import { NotAllowedNow } from "../shared/NotAllowedNow.tsx";
 import { NotApplicableSection } from "../shared/NotApplicableSection.tsx";
@@ -13,21 +14,22 @@ import { STATE_LABELS } from "../shared/systemStates.ts";
 import { BatchesSection } from "./BatchesSection.tsx";
 import { auditHistoryPath, CM_INBOX_PATH } from "./paths.ts";
 import { CHANGED_SINCE_LAST_REVIEW, NOT_IN_A_BATCH, ReviewFindingsList } from "./ReviewFindingsList.tsx";
-import { HeldReviewForm } from "./ReviewForm.tsx";
+import { ReviewForm } from "./ReviewForm.tsx";
 import { FinishReview } from "./FinishReview.tsx";
 import { ReviewSessionContext, useReviewSession, type ReviewSession } from "./reviewSession.ts";
 
 /**
  * Confirm and Dispute for one justification where the server's `allowed.reviewJustification` for it is true. A refused
- * review reads the screen again, which can turn the key false and take the form away, so the refusal is kept here, which
- * stays mounted, and its problem is shown where the form was.
+ * review reads the screen again, which can turn the key false or take the report out of the section, so the refusal is
+ * held by {@link ReviewedJustifications}, which stays mounted, and its problem is shown here, where the form was, while
+ * this stays on screen.
  */
-function JustificationReview({ report }: { report: ScanReportMode }) {
+function JustificationReview({ report, refusal }: { report: ScanReportMode; refusal: Refusal }) {
   const { submissionId, classification, reviewed } = useReviewSession();
-  const refusal = useRefusal(reviewed);
+  useRefusalShown(refusal);
   if (report.allowed.reviewJustification) {
     return (
-      <HeldReviewForm
+      <ReviewForm
         idPrefix={`review-${report.reportType}`}
         subject={`the not-applicable justification of ${reportTitle(report.reportType)}`}
         classification={classification}
@@ -42,15 +44,26 @@ function JustificationReview({ report }: { report: ScanReportMode }) {
 
 /**
  * The Scan Reports marked not applicable: each justification, clearly marked, with its review and its
- * {@link JustificationReview}.
+ * {@link JustificationReview}. The refusals are held here, which survives the read a refusal causes, and one notice
+ * shows any that its justification is no longer on screen to show.
  */
 function ReviewedJustifications({ reports }: { reports: readonly ScanReportMode[] }) {
+  const { reviewed } = useReviewSession();
+  const refusals = useRefusal(reviewed);
   return (
-    <NotApplicableSection
-      id="review-not-applicable"
-      reports={reports}
-      controls={(report) => <JustificationReview report={report} />}
-    />
+    <RefusalSlots>
+      <NotApplicableSection
+        id="review-not-applicable"
+        reports={reports}
+        controls={(report) => (
+          <JustificationReview
+            report={report}
+            refusal={refusals.forKey(report.reportType, reportTitle(report.reportType))}
+          />
+        )}
+      />
+      <RefusalNotice refusals={refusals} lead="The review of" />
+    </RefusalSlots>
   );
 }
 
@@ -176,7 +189,7 @@ export function ReviewScreen({ submissionId, classification }: { submissionId: s
             </section>
           </>
         )}
-        {reviewable ? <FinishReview /> : null}
+        <FinishReview />
       </div>
     </ReviewSessionContext.Provider>
   );

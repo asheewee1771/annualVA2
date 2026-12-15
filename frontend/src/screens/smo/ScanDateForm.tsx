@@ -9,6 +9,7 @@ import {
 } from "../../api/reportFiles.ts";
 import { ClassifiedField } from "../../components/ClassifiedField.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { useRefusalShown } from "../../components/RefusalNotice.tsx";
 import type { Refusal } from "../../hooks/useRefusal.ts";
 import { useResource } from "../../hooks/useResource.ts";
 
@@ -72,14 +73,14 @@ function ConfirmForm({
   const [scanDate, setScanDate] = useState(metadata.confirmedScanDate ?? metadata.scanDay ?? "");
   const [target, setTarget] = useState(metadata.confirmedTarget ?? metadata.target ?? "");
   const [busy, setBusy] = useState(false);
-  const { problem, setProblem, refuse } = refusal;
+  const { problem, clear, refuse } = refusal;
   const dateId = `scan-date-${file.id}`;
   const targetId = `scan-target-${file.id}`;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
-    setProblem(undefined);
+    clear();
     try {
       await confirmReportFileMetadata(submissionId, file.id, { scanDate, target });
       onSaved();
@@ -152,9 +153,11 @@ export function ScanDateForm({
   const load = useCallback(() => fetchReportFileMetadata(submissionId, file.id), [submissionId, file.id]);
   const metadata = useResource(load);
   const { data, error } = metadata;
+  useRefusalShown(refusal);
   return (
     <div>
       <h5>{file.name}</h5>
+      {refusal.problem ? <ErrorPanel problem={refusal.problem} /> : null}
       {error ? <ErrorPanel problem={error.problem} /> : null}
       {data ? (
         <>

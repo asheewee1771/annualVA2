@@ -1,32 +1,63 @@
 import { useCallback, useState } from "react";
 import { fetchReadiness, MAX_COMMENT_LENGTH, type ReviewOutcome } from "../../api/findings.ts";
-import { ApiError, type Problem } from "../../api/problem.ts";
+import type { Problem } from "../../api/problem.ts";
 import { passToEndorsement, returnForRework, type Submission } from "../../api/submissions.ts";
 import { ClassifiedField } from "../../components/ClassifiedField.tsx";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
 import { useResource } from "../../hooks/useResource.ts";
 import { ReasonList } from "../shared/ReasonList.tsx";
 import { useReviewSession } from "./reviewSession.ts";
 
-const UNREACHABLE: Problem = { type: "about:blank", title: "The server could not be reached", status: 0 };
+/** The server's problem for a refused move, with every reason it gives; linked from the return comment. */
+function FinishProblem({ problem }: { problem: Problem }) {
+  return (
+    <div id="review-outcome-problem">
+      <ErrorPanel problem={problem} />
+      {problem.reasons && problem.reasons.length > 0 ? <ReasonList reasons={problem.reasons} /> : null}
+    </div>
+  );
+}
 
 /**
- * The "Finish the review" panel of a VA Submission In Review. The screen renders it only while the server's
- * `allowed.review` is true (ADR 0062), so the readiness read (an audited read for a Cyber Manager) happens only then, and
- * again with the screen's refresh after each review.
+ * The "Finish the review" panel of a VA Submission In Review, while the server's `allowed.review` is true (ADR 0062), so
+ * the readiness read (an audited read for a Cyber Manager) happens only then, and again with the screen's refresh after
+ * each review. A refused move reads the screen again, which can turn the key false and take the panel away (the VA
+ * Submission was returned, say), so the refusal is held here, which stays mounted, and its problem is shown where the
+ * panel was.
  */
 export function FinishReview() {
+  const { reviewable, reviewed } = useReviewSession();
+  const refusal = useRefusal(reviewed);
+  if (reviewable) return <FinishReviewLoader refusal={refusal} />;
+  return refusal.problem ? <FinishProblem problem={refusal.problem} /> : null;
+}
+
+/** Reads where the review stands, and shows the panel for it. */
+function FinishReviewLoader({ refusal }: { refusal: Refusal }) {
   const { submissionId, classification, refreshKey, reviewed } = useReviewSession();
   const load = useCallback(() => fetchReadiness(submissionId), [submissionId]);
   const readiness = useResource(load, refreshKey);
-  if (readiness.error) return <ErrorPanel problem={readiness.error.problem} />;
-  if (!readiness.data) return <p className="muted">Loading where the review stands…</p>;
+  // The move's problem shows whatever the readiness read is doing: a failed or slow read must not replace it.
+  if (readiness.error || !readiness.data) {
+    return (
+      <>
+        {refusal.problem ? <FinishProblem problem={refusal.problem} /> : null}
+        {readiness.error ? (
+          <ErrorPanel problem={readiness.error.problem} />
+        ) : (
+          <p className="muted">Loading where the review stands…</p>
+        )}
+      </>
+    );
+  }
   return (
     <FinishReviewPanel
       submissionId={submissionId}
       outcome={readiness.data.review}
       classification={classification}
       onMoved={reviewed}
+      refusal={refusal}
     />
   );
 }
@@ -35,7 +66,7 @@ export function FinishReview() {
  * How the Cyber Manager finishes a review (stories 55 and 57): pass the VA Submission to the VA POCs once everything is
  * confirmed, or return it for rework once something is Disputed. Each control says when it is possible, and what is left
  * is listed in the server's words (the same reasons the pass refuses with). The server decides every refusal; its problem
- * is shown here, and after a 409 the screen reads the VA Submission again. The return comment is optional, carries the
+ * is shown here, and after a refusal that says the state moved the screen reads the VA Submission again. The return comment is optional, carries the
  * classification label (IM8 dp-8) and the server's length limit, and is linked to the server's problem.
  */
 function FinishReviewPanel({
@@ -43,28 +74,28 @@ function FinishReviewPanel({
   outcome,
   classification,
   onMoved,
+  refusal,
 }: {
   submissionId: string;
   outcome: ReviewOutcome;
   classification: string;
   onMoved: () => void;
+  refusal: Refusal;
 }) {
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | undefined>(undefined);
+  const { problem, clear, refuse } = refusal;
   const left = outcome.endorsementBlockers;
 
   async function move(send: () => Promise<Submission>) {
     setBusy(true);
-    setProblem(undefined);
+    clear();
     try {
       await send();
       setComment("");
       onMoved();
     } catch (failure) {
-      const refused = failure instanceof ApiError ? failure.problem : UNREACHABLE;
-      setProblem(refused);
-      if (refused.status === 409) onMoved();
+      refuse(failure);
     } finally {
       setBusy(false);
     }
@@ -73,12 +104,7 @@ function FinishReviewPanel({
   return (
     <section className="card" aria-labelledby="review-outcome">
       <h3 id="review-outcome">Finish the review</h3>
-      {problem ? (
-        <div id="review-outcome-problem">
-          <ErrorPanel problem={problem} />
-          {problem.reasons && problem.reasons.length > 0 ? <ReasonList reasons={problem.reasons} /> : null}
-        </div>
-      ) : null}
+      {problem ? <FinishProblem problem={problem} /> : null}
 
       <h4>Pass to endorsement</h4>
       <p className="muted">

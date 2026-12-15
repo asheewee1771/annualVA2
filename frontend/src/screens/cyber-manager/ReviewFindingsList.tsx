@@ -1,13 +1,29 @@
 import { useCallback } from "react";
 import { fetchFindings, reviewFinding, type Finding, type FindingFilter } from "../../api/findings.ts";
+import { ErrorPanel } from "../../components/ErrorPanel.tsx";
+import { RefusalNotice, RefusalSlots, useRefusalShown } from "../../components/RefusalNotice.tsx";
+import { useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
 import { FindingReview } from "../shared/FindingCells.tsx";
 import { FINDINGS_PAGE_SIZE, FindingsList } from "../shared/FindingsList.tsx";
 import { ReviewForm } from "./ReviewForm.tsx";
 import { useReviewSession, type ReviewSession } from "./reviewSession.ts";
 
-/** A Finding's review, and Confirm and Dispute where the Finding's `allowed.review` says so. */
-function FindingReviewCell({ finding, session }: { finding: Finding; session: ReviewSession }) {
+/**
+ * A Finding's review, and Confirm and Dispute where the Finding's `allowed.review` says so. A refused review reads the
+ * list again, which can turn the key false and take the form away, so the refusal is held by the list and its problem is
+ * shown here, where the form was.
+ */
+function FindingReviewCell({
+  finding,
+  session,
+  refusal,
+}: {
+  finding: Finding;
+  session: ReviewSession;
+  refusal: Refusal;
+}) {
   const proposal = finding.currentProposal;
+  useRefusalShown(refusal);
   return (
     <>
       <FindingReview finding={finding} />
@@ -19,7 +35,10 @@ function FindingReviewCell({ finding, session }: { finding: Finding; session: Re
           classification={session.classification}
           send={(input) => reviewFinding(finding.id, proposal.id, input)}
           onReviewed={session.reviewed}
+          refusal={refusal}
         />
+      ) : refusal.problem ? (
+        <ErrorPanel problem={refusal.problem} />
       ) : null}
     </>
   );
@@ -49,17 +68,27 @@ export function ReviewFindingsList({
 }) {
   const session = useReviewSession();
   const { submissionId } = session;
+  const refusals = useRefusal(session.reviewed);
   const load = useCallback(
     (page: number) => fetchFindings(submissionId, filter, page, FINDINGS_PAGE_SIZE),
     [submissionId, filter],
   );
   return (
-    <FindingsList
-      load={load}
-      refreshKey={session.refreshKey}
-      heading={heading}
-      caption={caption}
-      reviewCell={(finding) => <FindingReviewCell finding={finding} session={session} />}
-    />
+    <RefusalSlots>
+      <FindingsList
+        load={load}
+        refreshKey={session.refreshKey}
+        heading={heading}
+        caption={caption}
+        reviewCell={(finding) => (
+          <FindingReviewCell
+            finding={finding}
+            session={session}
+            refusal={refusals.forKey(finding.id, finding.identifier)}
+          />
+        )}
+        after={<RefusalNotice refusals={refusals} lead="The review of" />}
+      />
+    </RefusalSlots>
   );
 }

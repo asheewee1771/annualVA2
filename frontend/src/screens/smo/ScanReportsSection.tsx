@@ -22,6 +22,7 @@ export function ScanReportsSection({
   classification,
   onFindingEntered,
   onScanDateConfirmed,
+  reloadSubmission,
 }: {
   submissionId: string;
   files: Resource<ReportFile[]>;
@@ -29,6 +30,8 @@ export function ScanReportsSection({
   classification: string;
   onFindingEntered: () => void;
   onScanDateConfirmed: () => void;
+  /** Reads the VA Submission again: after a refused Confirm, whose key includes its answer. */
+  reloadSubmission: () => void;
 }) {
   // Only this submission's files: a screen that was showing another submission never shows its files for a moment.
   const ofThisSubmission = (files.data ?? []).filter((file) => file.submissionId === submissionId);
@@ -39,6 +42,12 @@ export function ScanReportsSection({
   const changed = () => {
     reloadFiles();
     reloadModes();
+  };
+  // A refused Confirm reads the files and the VA Submission, not the Scan Reports (every read of them is an audit entry): if
+  // the VA Submission's `allowed.edit` changed, the screen reads the files, the modes and the Findings once for it.
+  const confirmRefused = () => {
+    reloadFiles();
+    reloadSubmission();
   };
   const wasWaiting = useRef(false);
   useEffect(() => {
@@ -67,6 +76,7 @@ export function ScanReportsSection({
           onModeChanged={modes.reload}
           onFindingEntered={onFindingEntered}
           onScanDateConfirmed={onScanDateConfirmed}
+          onConfirmRefused={confirmRefused}
         />
       ))}
     </>
