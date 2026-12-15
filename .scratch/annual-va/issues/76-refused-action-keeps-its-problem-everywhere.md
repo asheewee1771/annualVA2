@@ -14,15 +14,22 @@
 3. **Simplify the hook (thermo-nuclear Mediums on ticket 75).** One idea is split four ways (`useRefusal`, `Refusal`, `useKeyedRefusal`, `HeldReviewForm`) with `ReviewForm` as a self-owning twin of `HeldReviewForm`; `useKeyedRefusal.forKey` builds a new object each render and its key and problem are separate state cells that can drift; `FileSection` in `ScanReportCard.tsx` (684 lines) holds two refusal mechanisms plus `ConfirmRefused` with a silent "a file" fallback. Reduce it to one mechanism with one entry point if it can be done without changing behaviour; keep the per-file Confirm behaviour ticket 75 fixed (a refused Confirm marks only that file's inputs and names the file).
 
 **Blocked by:** 75 (merged; its last box, a browser walk, is separate and does not block this)
-**Status:** ready-for-agent
+**Status:** closed
 **Effort (orchestrator estimate):** not estimated; small to medium. Front end only, unless a control's refusal is not an `ApiError` with a status (then say so and keep its problem as before).
 
-- [ ] Every control found by item 1 keeps the server's problem on screen after a refusal even when its key turns false or its list reloads, shown where the control was, and a refusal whose status says the state moved (the shared rule) makes the screen read its data again once. The ticket's comments say, per control, which of the two problems it had.
-- [ ] A 400 (a wrong field) behaves as before for each: the control stays and the problem is linked to its field.
-- [ ] The two edges in item 2 are decided in the comments and built or explicitly left, each with its reason; no new read at any poll and no second audited read per refusal.
-- [ ] The shared mechanism is one hook with one way in (item 3), or the comments say what could not be merged and why; the per-file Confirm behaviour is unchanged.
-- [ ] No business rule is worked out in the browser: a control is still offered only from `allowed`, and the new code reads only the problem's status.
-- [ ] `cd frontend && npm run check` passes. Tests stay on Seam 1 (no React tests); a back-end change, if one is needed, gets a Seam 1 test and the back-end gate.
+- [x] Every control found by item 1 keeps the server's problem on screen after a refusal even when its key turns false or its list reloads, shown where the control was, and a refusal whose status says the state moved (the shared rule) makes the screen read its data again once. The ticket's comments say, per control, which of the two problems it had.
+- [x] A 400 (a wrong field) behaves as before for each: the control stays and the problem is linked to its field.
+- [x] The two edges in item 2 are decided in the comments and built or explicitly left, each with its reason; no new read at any poll and no second audited read per refusal.
+- [x] The shared mechanism is one hook with one way in (item 3), or the comments say what could not be merged and why; the per-file Confirm behaviour is unchanged.
+- [x] No business rule is worked out in the browser: a control is still offered only from `allowed`, and the new code reads only the problem's status.
+- [x] `cd frontend && npm run check` passes. Tests stay on Seam 1 (no React tests); a back-end change, if one is needed, gets a Seam 1 test and the back-end gate.
+
+### Verification (2026-12-15)
+
+- `cd frontend && npm run check` exit 0 on the final tree (Prettier, `tsc -b`, `vite build`, no raw HTML, dependency-cruiser, fallow). Back end unchanged (empty diff), so no Maven run.
+- `/code-reviewer` round 5: WARN, no Critical or High. Build PASS, Semgrep PASS (not rerun in round 5), IM8 PASS (carried from round 1), thermo-nuclear 0/0/4/5, code-review 0/0/0/5, React 0/0/2/3. Report: `artifacts/code-reviewer/76-refused-action-keeps-its-problem-everywhere-compliance.html`.
+- Browser walk of this ticket: **not done**. Ticket 75's walk passed for its own cases.
+- Left open, non-blocking: the open Mediums are structural (registry could be a derived rule; three ways to hand refusals down; the read-once hold copied across holders; `FinishReview` outside the shared notice; registry context re-renders every row on registration; registry is a Set, not a count) plus Lows (focus after Dismiss, Dismiss label has no record name, `show()` can replace another record's held problem, alert markup). `Editable` stays stale after a refused Propose, Bulk apply or Delete of a Finding, as decided above.
 
 ## Comments
 
@@ -110,3 +117,4 @@ Left, with reasons:
 - **Cheap Lows.** One `UNREACHABLE` exported from `api/problem.ts` and used by `useRefusal` and `FindingsSection` (the other screens still define their own: not refused actions, out of scope). `ScanReportCard.tsx` went from 663 to 459 lines (the file rows and list moved to `ReportFileList.tsx`, `uploadWords` extracted).
 - **Left.** `Refusal.key` being public and the hook returning both a key-less Refusal and a factory (a registry detail, judged and not counted by the reviewer); `refuse` returning whether it read (documented, avoids a second audited read); the repeated "problem or null" line. Browser walk still not done. Ticket boxes and Status untouched.
 - **2026-12-15, round 4 (two Medium).** (1) `ReviewedJustifications` and `BatchesSection` now hold the refusals (per `reportType` and per `batchId`, with `useRefusal(reviewed)`) inside a `RefusalSlots` with one `RefusalNotice` each; `JustificationReview` and `BatchGroup` take their `Refusal` and report it with `useRefusalShown`. A refused justification Confirm whose re-read drops the report from the section is now shown by the notice, with a Dismiss. (2) `ReworkScreen`: a refusal of a save that says the state moved reads the queue, the readiness and, once, the VA Submission (`onMoved`), so `allowed.edit` is the server's and Save is not offered again; the refusal stays shown. Ticket boxes and Status untouched.
+- **2026-12-15, closed.** Round 5 passed (WARN, no Critical or High); both round 4 Mediums closed. Merged to main. Browser walk not done; the remaining Mediums and Lows are listed under Verification.
