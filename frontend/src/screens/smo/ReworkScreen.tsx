@@ -182,19 +182,23 @@ function QueueAndFinding({
   classification,
   editable,
   onSaved,
+  onMoved,
 }: {
   queue: ReworkQueue;
   memos: readonly ReportFile[];
   classification: string;
   editable: boolean;
   onSaved: () => void;
+  /** Reads what a refusal that says the state moved on may have changed: the queue, and whether it may still be edited. */
+  onMoved: () => void;
 }) {
   const [index, setIndex] = useState(0);
   const at = Math.min(index, Math.max(queue.items.length - 1, 0));
   const current = queue.items[at];
   // A refused save reads the queue again, which can change or empty it and take the Finding away, so the refusal is held
-  // here, with the Finding it came from, and shown where that Finding was.
-  const refusals = useRefusal(onSaved);
+  // here, with the Finding it came from, and shown where that Finding was. It reads the VA Submission too, once, so that
+  // `allowed.edit` is the server's and Save is not offered again after a refusal that says the state moved on.
+  const refusals = useRefusal(onMoved);
   return (
     <RefusalSlots>
       <QueueSection queue={queue} current={current} at={at} onMove={setIndex} />
@@ -249,6 +253,10 @@ export function ReworkScreen({ submissionId, classification }: { submissionId: s
   const error = [queue, returns, reports, files].map((resource) => resource.error).find(Boolean);
   // A refused resubmit's problem, kept here and not in the form, which goes once `allowed.edit` turns false (ADR 0062).
   const [submitProblem, setSubmitProblem] = useState<Problem | undefined>(undefined);
+  const reloadQueue = () => {
+    queue.reload();
+    readiness.reload();
+  };
 
   return (
     <>
@@ -266,9 +274,10 @@ export function ReworkScreen({ submissionId, classification }: { submissionId: s
           memos={readyEvidence(files.data)}
           classification={classification}
           editable={editable}
-          onSaved={() => {
-            queue.reload();
-            readiness.reload();
+          onSaved={reloadQueue}
+          onMoved={() => {
+            reloadQueue();
+            submission.reload();
           }}
         />
       ) : null}
