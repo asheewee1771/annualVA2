@@ -7,7 +7,8 @@ import {
   type ReviewInput,
 } from "../../api/findings.ts";
 import { ErrorPanel } from "../../components/ErrorPanel.tsx";
-import { useRefusal } from "../../hooks/useRefusal.ts";
+import { RefusalNotice, RefusalSlots, useRefusalShown } from "../../components/RefusalNotice.tsx";
+import { useRefusal, type Refusal } from "../../hooks/useRefusal.ts";
 import { useResource } from "../../hooks/useResource.ts";
 import { proposalDetail, statusSpec } from "../shared/findingStatuses.ts";
 import { ReviewFindingsList } from "./ReviewFindingsList.tsx";
@@ -51,13 +52,13 @@ function BatchMembers({ batch, subject }: { batch: BatchSummary; subject: string
 /**
  * One Bulk-set batch: what every member was proposed, where its members stand (with the Manually Entered ones counted,
  * story 52), Confirm batch and Dispute batch for every member still awaiting review, and its members, each with its own
- * controls. A refused batch review reads the screen again, which can turn the batch's key false and take the form away
- * (a batch is never taken off the list, so this stays mounted), so the refusal is held here and shown where the form was.
+ * controls. A refused batch review reads the screen again, which can turn the batch's key false and take the form away,
+ * so the refusal is held by {@link BatchesSection}, which stays mounted, and shown where the form was.
  */
-function BatchGroup({ batch, position }: { batch: BatchSummary; position: number }) {
+function BatchGroup({ batch, position, refusal }: { batch: BatchSummary; position: number; refusal: Refusal }) {
   const { classification, reviewed } = useReviewSession();
   const [lastReview, setLastReview] = useState<BatchReview | undefined>(undefined);
-  const refusal = useRefusal(reviewed);
+  useRefusalShown(refusal);
   const subject = `Bulk-set batch ${position}`;
   const send = useCallback(
     async (input: ReviewInput) => {
@@ -104,7 +105,8 @@ function BatchGroup({ batch, position }: { batch: BatchSummary; position: number
 
 /** The Bulk-set batches of the VA Submission (story 51), in the order they were made, each with its members under it. */
 export function BatchesSection() {
-  const { submissionId, refreshKey } = useReviewSession();
+  const { submissionId, refreshKey, reviewed } = useReviewSession();
+  const refusals = useRefusal(reviewed);
   const load = useCallback(() => fetchBatches(submissionId), [submissionId]);
   const batches = useResource(load, refreshKey);
   const list = batches.data ?? [];
@@ -113,9 +115,17 @@ export function BatchesSection() {
       <h3 id="review-batches">Bulk-set batches ({list.length})</h3>
       {batches.error ? <ErrorPanel problem={batches.error.problem} /> : null}
       {batches.data && list.length === 0 ? <p className="muted">No Findings were Bulk-set.</p> : null}
-      {list.map((batch, index) => (
-        <BatchGroup key={batch.batchId} batch={batch} position={index + 1} />
-      ))}
+      <RefusalSlots>
+        {list.map((batch, index) => (
+          <BatchGroup
+            key={batch.batchId}
+            batch={batch}
+            position={index + 1}
+            refusal={refusals.forKey(batch.batchId, `Bulk-set batch ${index + 1}`)}
+          />
+        ))}
+        <RefusalNotice refusals={refusals} lead="The review of" />
+      </RefusalSlots>
     </section>
   );
 }
